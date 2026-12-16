@@ -1,60 +1,90 @@
-// Flow: scene order, day bar, language, skip, forms, saving.
+// Flow: eight scenes on illustrated frames, language, skip, forms, saving.
 (function () {
   const L = AIQRLogic;
   const $ = (s) => document.querySelector(s);
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const stage = $('#stage'), fx = $('#fx'), line = $('#line'), controls = $('#controls');
-  const skip = $('#skip'), langBtn = $('#lang'), daySpans = [...document.querySelectorAll('#daybar span')];
+  const stage = $('#stage'), fx = $('#fx'), panel = $('#panel'), kicker = $('#kicker'), line = $('#line'), sub = $('#sub');
+  const controls = $('#controls'), skip = $('#skip'), langBtn = $('#lang'), bar = $('#progress i');
+  const frames = [...document.querySelectorAll('.frame')];
 
-  const state = { scene: 1, step: 'name', lang: 'en', shop: '', category: '',
-    walkIns: CONFIG.slider.start, choice: '', city: '', phone: '', coupon: '' };
+  const state = { scene: 1, lang: 'en', shop: '', category: '', walkIns: CONFIG.slider.start, choice: '', city: '', phone: '' };
   const t = (key) => COPY[state.lang][key];
   let token = 0; // cancels timers that belong to a scene we already left
+
+  // frame = which picture; top = where the panel starts, as a share of the picture's height (it must hide the panel painted into the picture)
+  const SCENES = {
+    1: { frame: 1, top: 0.70 }, 2: { frame: 2, top: 0.735 }, 3: { frame: 3, top: 0.765 }, 4: { frame: 4, top: 0.775 },
+    5: { frame: 5, top: 0.825 }, 6: { frame: 6, top: 0.745 }, 7: { frame: 3, top: 0.30 }, 8: { frame: 7, top: 0.40 },
+  };
+  const LAST = 8;
 
   function el(tag, props, ...kids) {
     const e = Object.assign(document.createElement(tag), props || {});
     e.append(...kids);
     return e;
   }
-  function after(ms, fn, keep) { // keep = a reading pause, not motion: never shortened
+  function after(ms, fn) {
     const mine = token;
-    setTimeout(() => { if (mine === token) fn(); }, reduce && !keep ? 0 : ms);
-  }
-
-  // The shop name is user input: textContent only, never innerHTML.
-  function setShopName(node) {
-    node.textContent = state.shop || CONFIG.sampleShop;
-    if (!(node instanceof SVGTextElement)) return;
-    const base = +node.dataset.size, max = +node.dataset.max;
-    node.removeAttribute('textLength');
-    node.setAttribute('font-size', base);
-    const w = node.getComputedTextLength();
-    if (w <= max) return;
-    const size = Math.max(base * max / w, base * 0.45);
-    node.setAttribute('font-size', size.toFixed(2));
-    if (base * 0.45 > base * max / w) { // still too long at the smallest size: squeeze to the box
-      node.setAttribute('textLength', max);
-      node.setAttribute('lengthAdjust', 'spacingAndGlyphs');
-    }
-  }
-  const paintShop = () => document.querySelectorAll('[data-shop]').forEach(setShopName);
-
-  function say(text) {
-    line.textContent = text;
-    line.classList.remove('in');
-    void line.offsetWidth;
-    line.classList.add('in');
+    setTimeout(() => { if (mine === token) fn(); }, reduce ? 0 : ms);
   }
   function cta(label, onClick, extra) {
     return el('button', { type: 'button', className: 'cta' + (extra ? ' ' + extra : ''), textContent: label, onclick: onClick });
   }
-  function paintChrome() {
-    document.documentElement.lang = state.lang === 'en' ? 'en' : 'hi-Latn';
-    langBtn.textContent = state.lang === 'en' ? 'Hinglish' : 'English';
-    const day = L.dayIndex(state.scene);
-    daySpans.forEach((s, i) => { s.textContent = t('day')[i]; s.classList.toggle('on', i <= day); });
-    skip.textContent = t('skip');
-    skip.hidden = !(state.step === 'open' && state.scene < 7);
+  function say(k, head, body) {
+    for (const [node, text] of [[kicker, k], [line, head], [sub, body]]) {
+      node.textContent = text || '';
+      node.hidden = !text;
+      node.classList.remove('in');
+      void node.offsetWidth;
+      node.classList.add('in');
+    }
+  }
+  const fmt = (n) => L.formatRupees(Math.round(n), t('lakh'));
+
+  // ---------- overlays on the picture ----------
+  // The pictures have "Shree Jewellers" painted in. When he types another name, these cover the painted one.
+  // The shop name is user input: textContent only, never innerHTML.
+  const signText = el('span');
+  const sign = el('div', { className: 'sign' }, signText);
+  const pWa = el('div', { className: 'patch p-wa' }), pHead = el('div', { className: 'patch p-head' }), pBrand = el('div', { className: 'patch p-brand' });
+  const streaks = el('div', { className: 'streaks' }, el('i'), el('i'), el('i'));
+  const hot = el('button', { type: 'button', className: 'hot' });
+  const wave = el('div', { className: 'wave' });
+  const scratchBox = el('div', { className: 'scratch' });
+  const confetti = el('div', { className: 'confetti' });
+  const salesLabel = el('small'), salesFigure = el('b');
+  const sales = el('div', { className: 'sales' }, salesLabel, salesFigure);
+  const dust = el('div', { className: 'dust' }, ...Array.from({ length: 10 }, (_, i) => {
+    const p = el('i');
+    p.style.setProperty('--x', 22 + i * 6 + '%');
+    p.style.setProperty('--t', 6 + (i % 4) * 1.5 + 's');
+    p.style.setProperty('--d', i * 0.9 + 's');
+    return p;
+  }));
+  fx.append(dust, sign, pWa, pHead, pBrand, streaks, wave, hot, scratchBox, sales, confetti);
+  let scratchCard = null;
+
+  function paintShop(name) {
+    const shop = L.cleanShopName(name) || '';
+    const custom = !!shop && shop.toLowerCase() !== CONFIG.bakedShop.toLowerCase();
+    signText.textContent = shop;
+    sign.style.fontSize = Math.max(2.6, Math.min(7.4, 118 / Math.max(shop.length, 1))) + 'cqw';
+    pWa.textContent = L.fill(t('waMessage'), { shop });
+    pHead.textContent = L.fill(t('gift'), { shop });
+    pBrand.textContent = shop;
+    for (const node of [sign, pWa, pHead, pBrand]) node.classList.toggle('on', custom);
+  }
+  function burst() {
+    const colours = ['#e2b857', '#f6dc8f', '#e0457b', '#3fb7a5', '#ffffff'];
+    confetti.replaceChildren(...Array.from({ length: 44 }, (_, i) => {
+      const piece = el('i'), angle = Math.random() * Math.PI * 2, far = 20 + Math.random() * 38;
+      piece.style.setProperty('--x', (Math.cos(angle) * far).toFixed(1) + 'cqw');
+      piece.style.setProperty('--y', (Math.sin(angle) * far + 14).toFixed(1) + 'cqw');
+      piece.style.setProperty('--d', (Math.random() * 0.25).toFixed(2) + 's');
+      piece.style.setProperty('--c', colours[i % colours.length]);
+      return piece;
+    }));
+    setTimeout(() => confetti.replaceChildren(), 2000);
   }
 
   // ---------- saving ----------
@@ -83,174 +113,128 @@
     for (const lead of list) if (!(await send({ type: 'lead', ...lead }))) L.queueLead(localStorage, lead);
   }
 
-  // ---------- scene 1: two questions, then the shutter goes up ----------
-  function askName() {
-    state.step = 'name';
-    say(t('askShop'));
-    const input = el('input', { type: 'text', id: 'shop', maxLength: 40, autocomplete: 'organization',
-      placeholder: CONFIG.sampleShop, value: state.shop });
-    input.setAttribute('aria-label', t('askShop'));
-    const error = el('p', { className: 'error' });
-    error.setAttribute('role', 'alert');
-    const submit = () => {
-      const name = L.cleanShopName(input.value);
-      if (!name) { error.textContent = t('shopError'); input.focus(); return; }
-      state.shop = name;
-      L.safeSet(sessionStorage, 'aiqr_shop', name);
-      paintShop();
-      if (new URLSearchParams(location.search).get('industry') === 'jewellery') { state.category = 'jewellery'; openShop(); }
-      else askCategory();
-    };
-    input.oninput = () => { error.textContent = ''; };
-    input.onkeydown = (e) => { if (e.key === 'Enter') submit(); };
-    controls.replaceChildren(input, error, cta(t('next'), submit));
-    paintChrome();
+  // ---------- scenes ----------
+  function show(scene) {
+    const spec = SCENES[scene];
+    frames.forEach((f) => f.classList.toggle('on', +f.dataset.f === spec.frame));
+    panel.style.setProperty('--top', spec.top);
   }
-  function askCategory() {
-    state.step = 'cat';
-    say(t('askCategory'));
-    const tiles = el('div', { className: 'tiles' });
-    for (const [id, key] of [['jewellery', 'catJewellery'], ['salon', 'catSalon'], ['clinic', 'catClinic'], ['restaurant', 'catRestaurant']]) {
-      const live = id === 'jewellery';
-      const tile = el('button', { type: 'button', className: 'tile', disabled: !live }, t(key));
-      if (!live) tile.append(el('small', { textContent: t('comingSoon') }));
-      else tile.onclick = () => { state.category = id; tile.classList.add('on'); openShop(); };
-      tiles.append(tile);
-    }
-    controls.replaceChildren(tiles);
-    paintChrome();
-  }
-  function openShop() {
-    state.step = 'open';
+  function go(scene) {
     token++;
-    document.body.dataset.step = 'open';
-    document.body.classList.add('open');
+    state.scene = scene;
+    document.body.dataset.scene = scene;
     controls.replaceChildren();
-    say(L.fill(t('s1'), { shop: state.shop }));
-    paintChrome();
-    countScene(1);
-    after(900, () => controls.replaceChildren(cta(t('next'), () => go(2))));
+    hot.classList.remove('ready');
+    bar.style.width = scene / LAST * 100 + '%';
+    skip.textContent = t('skip');
+    skip.hidden = scene === 1 || scene >= 7;
+    countScene(scene);
+    if (scene === 3 && !reduce) { // the picture shudders and runs back before the stand appears
+      say(t('k3'), '', '');
+      stage.classList.add('rw');
+      after(800, () => { stage.classList.remove('rw'); show(3); say(t('k3'), t('s3'), t('b3')); after(900, ready[3]); });
+      return;
+    }
+    show(scene);
+    say(t('k' + scene), t('s' + scene), t('b' + scene));
+    after(scene === 1 ? 0 : 900, ready[scene]);
   }
+  const nextButton = (scene) => () => controls.replaceChildren(cta(t('next'), () => go(scene + 1)));
 
-  // ---------- scenes 2 to 7 ----------
-  const WAIT = { 2: 6200, 3: 2400, 4: 3500, 5: 500, 6: 4600, 7: 1000 };
-  // Overlays that sit on the shop drawing. Built once; text refreshed on every scene.
-  const bubble = el('div', { className: 'bubble' });
-  const rewind = el('div', { className: 'rewind' }, el('i'), el('i'), el('i'));
-  const notifText = el('span');
-  const notif = el('button', { type: 'button', className: 'notif', disabled: true }, notifText);
-  const wa = el('div', { className: 'wa' });
-  const leadsCount = el('span'), leadsTitle = el('span'), leadsList = el('ul');
-  const leads = el('div', { className: 'leads' }, el('b', null, leadsTitle, leadsCount), leadsList);
-  const cal = el('div', { className: 'cal' });
-  const prizeOffer = el('b'), prizeCode = el('code'), prizeValid = el('small');
-  const scHead = el('div', { className: 'sc-head' });
-  scHead.dataset.shop = '';
-  const scCard = el('div', { className: 'sc-card' }, el('div', { className: 'prize' }, prizeOffer, prizeCode, prizeValid));
-  const sc = el('div', { className: 'sc' }, scHead, scCard);
-  const confetti = el('div', { className: 'confetti' });
-  fx.append(bubble, rewind, cal, leads, wa, notif, sc, confetti);
-  let scratchCard = null;
-
-  function burst() {
-    const colours = ['#c9a24a', '#f1dfae', '#a3243f', '#1f4f58', '#e7c55e'];
-    confetti.replaceChildren(...Array.from({ length: 40 }, (_, i) => {
-      const piece = el('i');
-      piece.style.setProperty('--x', Math.round(Math.random() * 100) + '%');
-      piece.style.setProperty('--d', (Math.random() * 0.4).toFixed(2) + 's');
-      piece.style.setProperty('--c', colours[i % colours.length]);
-      return piece;
-    }));
-    setTimeout(() => confetti.replaceChildren(), 2200);
-  }
-
-  function paintFx() {
-    bubble.textContent = t('speech');
-    notifText.replaceChildren(L.fill(t('newLead'), { name: CONFIG.customerName }), el('small', { textContent: CONFIG.samplePhone }));
-    wa.textContent = L.fill(t('waMessage'), { shop: state.shop || CONFIG.sampleShop });
-    leadsTitle.textContent = t('leadsTitle');
-    cal.replaceChildren(...t('cal').slice().reverse().map((text) => el('i', { textContent: text })));
-    prizeOffer.textContent = CONFIG.coupon.offer;
-    prizeCode.textContent = state.coupon;
-    prizeValid.textContent = L.fill(t('valid'), { days: CONFIG.coupon.validDays });
-  }
-  let leadsTotal = 0;
-  function addLead(name) {
-    leadsList.append(el('li', { textContent: name }));
-    leadsTotal++;
-    if (leadsList.children.length > 3) leadsList.firstChild.remove(); // newest three, so the list never covers her face
-    leadsCount.textContent = leadsTotal;
-  }
-
-  const ready = { // what appears once a scene's motion has played
-    4() { // the one tap is his own buzzing phone
-      notif.disabled = false;
-      notif.classList.add('ready');
-      notif.onclick = () => { notif.disabled = true; notif.classList.remove('ready'); go(5); };
-      controls.replaceChildren(el('p', { className: 'hint', textContent: t('tapPhone') }));
-    },
-    5() { // he looks at her screen: scratch with a finger, or press Reveal
-      const revealed = () => {
-        controls.replaceChildren();
-        if (!reduce) burst();
-        after(2800, () => { // time to read the coupon
-          stage.classList.add('done'); // she leaves; her name stays
-          say(t('s5'));
-          addLead(CONFIG.customerName);
-          after(2600, () => controls.replaceChildren(cta(t('next'), () => go(6))));
-        }, true);
+  const ready = {
+    1() { // one field and one tap: his name goes up on the signboard as he types
+      const input = el('input', { type: 'text', id: 'shop', maxLength: 40, autocomplete: 'organization', placeholder: CONFIG.bakedShop, value: state.shop });
+      input.setAttribute('aria-label', t('s1'));
+      const error = el('p', { className: 'error' });
+      error.setAttribute('role', 'alert');
+      const submit = () => {
+        const name = L.cleanShopName(input.value);
+        if (!name) { error.textContent = t('shopError'); input.focus(); return; }
+        state.shop = name;
+        state.category = 'jewellery';
+        L.safeSet(sessionStorage, 'aiqr_shop', name);
+        paintShop(name);
+        go(2);
       };
-      scratchCard = scratchCard || AIQRScratch.mount(scCard, { hint: t('scratchHint'), onReveal: revealed });
+      input.oninput = () => { error.textContent = ''; paintShop(input.value); };
+      input.onkeydown = (e) => { if (e.key === 'Enter') submit(); };
+      const chips = el('div', { className: 'chips' });
+      for (const [id, key] of [['jewellery', 'catJewellery'], ['salon', 'catSalon'], ['clinic', 'catClinic'], ['restaurant', 'catRestaurant']]) {
+        const live = id === 'jewellery';
+        const chip = el('button', { type: 'button', className: 'chip' + (live ? ' live' : ''), disabled: !live }, t(key));
+        if (live) chip.onclick = submit; else chip.append(el('small', { textContent: t('comingSoon') }));
+        chips.append(chip);
+      }
+      controls.replaceChildren(input, error, chips, el('p', { className: 'hint', textContent: t('pickHint') }));
+    },
+    2: nextButton(2),
+    3: nextButton(3),
+    4() {
+      hot.setAttribute('aria-label', t('tapPhone'));
+      hot.classList.add('ready');
+      hot.onclick = () => go(5);
+      controls.replaceChildren(cta(t('tapPhone'), () => go(5), 'ghost'));
+    },
+    5() { // the coupon is in the picture; a gold layer on top is what he scratches away
+      const revealed = () => {
+        if (!reduce) burst();
+        say(t('k5'), t('s5done'), t('b5done'));
+        controls.replaceChildren();
+        after(1200, nextButton(5));
+      };
+      scratchBox.replaceChildren();
+      scratchCard = AIQRScratch.mount(scratchBox, { hint: t('scratchHint'), onReveal: revealed });
       controls.replaceChildren(cta(t('reveal'), () => scratchCard.reveal(), 'ghost'));
     },
     6() { // one slider: his walk-ins, his rupees
-      const fmt = (n) => L.formatRupees(Math.round(n), t('lakh'));
       const value = el('b', { textContent: state.walkIns });
-      const figure = el('div', { className: 'figure' });
       const range = el('input', { type: 'range', min: CONFIG.slider.min, max: CONFIG.slider.max, step: CONFIG.slider.step, value: state.walkIns });
       range.setAttribute('aria-label', t('walkIns'));
+      salesLabel.textContent = t('extraSales');
       let shown = 0, raf = 0;
       const paint = () => {
         value.textContent = state.walkIns;
         const target = L.extraSales(state.walkIns);
         cancelAnimationFrame(raf);
-        if (reduce) { shown = target; figure.textContent = fmt(shown); return; }
+        if (reduce) { shown = target; salesFigure.textContent = fmt(shown); return; }
         const from = shown, start = performance.now();
         const tick = (now) => {
           const k = Math.min(1, (now - start) / 600);
           shown = from + (target - from) * (1 - Math.pow(1 - k, 3));
-          figure.textContent = fmt(shown);
+          salesFigure.textContent = fmt(shown);
           if (k < 1) raf = requestAnimationFrame(tick);
         };
         raf = requestAnimationFrame(tick);
       };
       range.oninput = () => { state.walkIns = +range.value; paint(); };
       controls.replaceChildren(
-        el('div', { className: 'panel' },
-          el('label', null, t('walkIns') + ': ', value), range,
-          el('small', { textContent: t('extraSales') }), figure,
-          el('small', { className: 'fine', textContent: t('assumption') })),
+        el('div', { className: 'range' }, el('label', null, t('walkIns') + ': ', value), range),
+        el('p', { className: 'fine', textContent: t('assumption') }),
         cta(t('next'), () => go(7)));
       paint();
     },
-    7() { stage.hidden = true; showOffer(); },
+    7() { // the lesson: what he just watched, in four steps, and why it beats a normal QR
+      const steps = el('ol', { className: 'steps' }, ...t('steps').map(([head, body]) => el('li', null, el('b', { textContent: head }), el('span', { textContent: body }))));
+      const vs = el('div', { className: 'vs' }, el('div', { className: 'h old', textContent: t('vsTitle') }), el('div', { className: 'h new', textContent: t('vsOurs') }));
+      for (const [old, ours] of t('vs')) vs.append(el('div', { className: 'old', textContent: old }), el('div', { className: 'new', textContent: ours }));
+      controls.replaceChildren(steps, vs, cta(t('seePlans'), () => go(8)));
+    },
+    8() {
+      const pick = (choice) => { state.choice = choice; askDetails(); };
+      const plans = CONFIG.plans.map((p) => {
+        const card = el('div', { className: 'plan' + (p.recommended ? ' rec' : '') });
+        if (p.recommended) card.append(el('span', { className: 'tag', textContent: t('recommended') }));
+        card.append(el('h3', { textContent: p.name }),
+          el('p', { className: 'price' }, L.formatRupees(p.price), el('small', { textContent: ' ' + t('perYear') })));
+        if (p.points.length) card.append(el('ul', null, ...p.points.map((x) => el('li', { textContent: x }))));
+        if (p.video) card.append(el('a', { className: 'watch', href: p.video, target: '_blank', rel: 'noopener', textContent: t('watch') }));
+        card.append(cta(t('choose') + ' ' + p.name, () => pick(p.id), 'ghost'));
+        return card;
+      });
+      controls.replaceChildren(cta(t('trial'), () => pick('trial')), ...plans);
+    },
   };
 
-  function showOffer() {
-    say(t('s7'));
-    const pick = (choice) => { state.choice = choice; askDetails(); };
-    const plans = CONFIG.plans.map((p) => {
-      const card = el('div', { className: 'plan' + (p.recommended ? ' rec' : '') });
-      if (p.recommended) card.append(el('span', { className: 'tag', textContent: t('recommended') }));
-      card.append(el('h3', { textContent: p.name }),
-        el('p', { className: 'price' }, L.formatRupees(p.price), el('small', { textContent: ' ' + t('perYear') })));
-      if (p.points.length) card.append(el('ul', null, ...p.points.map((x) => el('li', { textContent: x }))));
-      if (p.video) card.append(el('a', { className: 'watch', href: p.video, target: '_blank', rel: 'noopener', textContent: t('watch') }));
-      card.append(cta(t('choose') + ' ' + p.name, () => pick(p.id), 'ghost'));
-      return card;
-    });
-    controls.replaceChildren(cta(t('trial'), () => pick('trial')), el('p', { className: 'hint', textContent: t('trialNote') }), ...plans);
-  }
   function askDetails() { // the only form, asked last
     const field = (id, labelKey, props) => {
       const input = el('input', { id, ...props });
@@ -269,48 +253,30 @@
       if (!p) { phone.input.focus(); return; }
       state.city = c; state.phone = p;
       saveLead();
-      showNext();
+      say(t('k8'), t('nextTitle'), '');
+      controls.replaceChildren(el('ol', { className: 'steps plain' }, ...['next1', 'next2', 'next3'].map((k) => el('li', null, el('b', { textContent: t(k) })))));
     };
-    phone.input.onkeydown = (e) => { if (e.key === 'Enter') submit(); };
+    for (const f of [city, phone]) f.input.onkeydown = (e) => { if (e.key === 'Enter') submit(); };
     controls.replaceChildren(city.label, city.input, city.error, phone.label, phone.input, phone.error,
-      cta(t('submit'), submit), el('p', { className: 'hint', textContent: t('consent') }));
-  }
-  function showNext() {
-    say(t('nextTitle'));
-    controls.replaceChildren(el('ol', { className: 'steps' }, ...['next1', 'next2', 'next3'].map((k) => el('li', { textContent: t(k) }))));
-  }
-  function go(scene) {
-    token++;
-    state.scene = scene;
-    document.body.dataset.scene = scene;
-    document.body.classList.toggle('open', scene < 7); // scene 7: the shutter comes down
-    AIQRScenes.show(scene);
-    if (scene === 6 && leadsTotal < 2) CONFIG.sampleLeads.forEach((name, i) => after(2400 + i * 500, () => addLead(name)));
-    controls.replaceChildren();
-    stage.classList.remove('done');
-    stage.hidden = false;
-    if (scene === 5 && !state.coupon) state.coupon = L.makeCouponCode(CONFIG.coupon.prefix);
-    paintFx();
-    // scene 2's line lands as she fades; scene 5's comes after the reveal
-    if (scene === 2) { say(''); after(4800, () => say(t('s2'))); }
-    else say(scene === 5 ? t('scratchHint') : L.fill(t('s' + scene), { shop: state.shop }));
-    paintChrome();
-    countScene(scene);
-    after(WAIT[scene], ready[scene] || (() => controls.replaceChildren(cta(t('next'), () => go(scene + 1)))));
+      cta(t('submit'), submit), el('p', { className: 'hint', textContent: t('consent') }),
+      cta('‹ ' + t('seePlans'), () => go(8), 'ghost'));
   }
 
   // ---------- start ----------
-  AIQRScenes.mount(stage);
   state.shop = L.cleanShopName(L.safeGet(sessionStorage, 'aiqr_shop')) || '';
-  paintShop();
+  paintShop(state.shop);
   langBtn.onclick = () => {
+    const typed = $('#shop') ? $('#shop').value : state.shop;
     state.lang = state.lang === 'en' ? 'hi' : 'en';
-    if (state.step === 'name') askName(); else if (state.step === 'cat') askCategory();
-    else { say(L.fill(t('s1'), { shop: state.shop })); controls.replaceChildren(cta(t('next'), () => go(2))); paintChrome(); }
+    document.documentElement.lang = state.lang === 'en' ? 'en' : 'hi-Latn';
+    langBtn.textContent = state.lang === 'en' ? 'Hinglish' : 'English';
+    state.shop = typed; // keep what he was typing
+    go(1);
+    paintShop(typed);
   };
-  skip.onclick = (e) => { e.preventDefault(); go(7); };
+  skip.onclick = (e) => { e.preventDefault(); go(LAST); };
   resendPending();
-  askName();
+  go(1);
 
-  globalThis.AIQRApp = { state, go, t, setShopName, el, cta, after, say, fx, controls, stage, ready, reduce };
+  globalThis.AIQRApp = { state, go };
 })();
