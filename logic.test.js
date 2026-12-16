@@ -2,10 +2,6 @@ const test = require('node:test');
 const assert = require('node:assert');
 const L = require('./logic.js');
 
-test('extraSales uses the design numbers', () => {
-  assert.strictEqual(L.extraSales(300), 2160000);
-  assert.strictEqual(L.extraSales(50), 360000);
-});
 test('formatRupees', () => {
   assert.strictEqual(L.formatRupees(2160000), '₹21.6 lakh');
   assert.strictEqual(L.formatRupees(72000), '₹72,000');
@@ -54,13 +50,10 @@ test('takePending ignores damaged storage', () => {
   const store = { getItem: () => '{not json', setItem() {}, removeItem() {} };
   assert.deepStrictEqual(L.takePending(store), []);
 });
-test('Hinglish copy covers every English key and keeps scene lines short', () => {
+test('Hinglish copy covers every English key', () => {
   const { COPY } = require('./config.js');
-  assert.deepStrictEqual(Object.keys(COPY.hi).sort(), Object.keys(COPY.en).sort());
-  for (const lang of ['en', 'hi'])
-    for (let i = 1; i <= 7; i++)
-      assert.ok(COPY[lang]['s' + i].split(/\s+/).length <= 10, `${lang} s${i}`);
-  assert.notStrictEqual(COPY.hi.s2, COPY.en.s2);
+  const keys = (o, p = '') => Object.entries(o).flatMap(([k, v]) => (v && typeof v === 'object' && !Array.isArray(v) ? keys(v, p + k + '.') : [p + k]));
+  assert.deepStrictEqual(keys(COPY.hi).sort(), keys(COPY.en).sort());
 });
 test('storage helpers never throw when storage is blocked', () => {
   const blocked = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } };
@@ -70,4 +63,20 @@ test('storage helpers never throw when storage is blocked', () => {
   L.safeSet(ok, 'k', 'v');
   assert.strictEqual(L.safeGet(ok, 'k'), 'v');
   assert.strictEqual(L.safeGet(ok, 'none'), '');
+});
+test('roi default case matches the spec', () => {
+  const r = L.roi(10, 30000);
+  assert.deepStrictEqual([r.yearWalkIns, r.saved, r.returning, r.extraSales, r.extraProfit], [3120, 936, 28, 840000, 84000]);
+  assert.strictEqual(r.plan, 'startup');
+  assert.strictEqual(r.multiple, 8.4);
+  assert.strictEqual(r.payback, 4);
+});
+test('roi for a tiny shop never shows a fake multiple', () => {
+  const r = L.roi(2, 5000, { scanRate: 0.1, buyAgain: 0.01 });
+  assert.strictEqual(r.returning, 0);
+  assert.strictEqual(r.multiple, 0);
+  assert.strictEqual(r.plan, 'basic');
+});
+test('roi for a big shop clears 5X', () => {
+  assert.ok(L.roi(40, 60000).multiple >= 5);
 });

@@ -2,8 +2,19 @@
 (function () {
   const CFG = typeof module !== 'undefined' ? require('./config.js').CONFIG : CONFIG; // top-level const from config.js
 
-  function extraSales(walkInsPerMonth, rates = CFG.rates) {
-    return Math.round(walkInsPerMonth * 12 * rates.leaveNumber * rates.buyAgain * rates.averageBill);
+  // Earnings from customers who already walk in. A = walk-ins on a normal day, B = average bill.
+  function roi(A, B, o = {}) {
+    const k = { ...CFG.roi, ...o };
+    const yearWalkIns = A * k.daysPerMonth * 12;
+    const saved = Math.round(yearWalkIns * k.scanRate);
+    const returning = Math.floor(saved * k.buyAgain);
+    const extraSales = returning * B;
+    const extraProfit = Math.round(extraSales * k.margin);
+    const plan = saved <= k.basicCap ? 'basic' : 'startup';
+    const price = CFG.plans.find((p) => p.id === plan).price;
+    const multiple = Math.floor(extraProfit / price * 10) / 10;
+    const payback = Math.ceil(price / (B * k.margin));
+    return { yearWalkIns, saved, returning, extraSales, extraProfit, plan, price, multiple, payback };
   }
 
   function formatRupees(n, lakhWord = 'lakh') {
@@ -67,7 +78,7 @@
   function safeGet(storage, key) { try { return storage.getItem(key) || ''; } catch { return ''; } }
   function safeSet(storage, key, value) { try { storage.setItem(key, value); } catch { /* storage blocked */ } }
 
-  const api = { extraSales, formatRupees, cleanPhone, cleanShopName, makeCouponCode, fill, dayIndex, buildLead,
+  const api = { roi, formatRupees, cleanPhone, cleanShopName, makeCouponCode, fill, dayIndex, buildLead,
     erasedRatio, queueLead, takePending, safeGet, safeSet };
   if (typeof module !== 'undefined') module.exports = api;
   else globalThis.AIQRLogic = api;

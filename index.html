@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#120d08">
+<meta name="theme-color" content="#140d07">
 <title>AIQR for your shop | Amuwa</title>
-<meta name="description" content="See what AIQR does in your own shop, in one minute.">
+<meta name="description" content="See AIQR bring your customers back, in your own shop, in two minutes.">
 <link rel="icon" href="assets/amuwa-logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -15,28 +15,30 @@
 </head>
 <body data-scene="1">
 <main id="story">
+  <header>
+    <img src="assets/amuwa-logo.png" alt="Amuwa Corporation">
+    <div id="lang" role="group" aria-label="Language">
+      <button type="button" data-lang="en">EN</button><button type="button" data-lang="hi">Hinglish</button>
+    </div>
+  </header>
   <div id="progress" aria-hidden="true"><i></i></div>
   <div id="stage">
-    <img class="frame on" data-f="1" src="assets/scenes/s1.jpg" alt="A jewellery shop on an Indian street, its owner standing inside">
-    <img class="frame" data-f="2" src="assets/scenes/s2.jpg" alt="The owner hands a ring to a customer; her outline is already walking away">
-    <img class="frame" data-f="3" src="assets/scenes/s3.jpg" alt="The same moment again, now with an AIQR stand on the counter">
-    <img class="frame" data-f="4" src="assets/scenes/s4.jpg" alt="She scans the stand; the owner's phone shows a new customer, Priya">
-    <img class="frame" data-f="5" src="assets/scenes/s5.jpg" alt="Her phone, showing a golden scratch card from the shop">
-    <img class="frame" data-f="6" src="assets/scenes/s6.jpg" alt="Days later she returns with a friend; the owner's list of customers has grown">
-    <img class="frame" data-f="7" src="assets/scenes/s7.jpg" alt="The shop at closing time, shutter down">
+    <img class="frame" data-f="1" src="assets/scenes/s1.jpg" alt="">
+    <img class="frame" data-f="2" src="assets/scenes/s2.jpg" alt="" loading="lazy">
+    <img class="frame" data-f="3" src="assets/scenes/s3.jpg" alt="" loading="lazy">
+    <img class="frame" data-f="4" src="assets/scenes/s4.jpg" alt="" loading="lazy">
+    <img class="frame" data-f="5" src="assets/scenes/s5.jpg" alt="" loading="lazy">
+    <img class="frame" data-f="6" src="assets/scenes/s6.jpg" alt="" loading="lazy">
+    <img class="frame" data-f="7" src="assets/scenes/s7.jpg" alt="" loading="lazy">
     <div id="fx"></div>
-    <header>
-      <img src="assets/amuwa-logo.png" alt="Amuwa Corporation">
-      <button id="lang" type="button" aria-label="Change language">Hinglish</button>
-    </header>
   </div>
-  <section id="panel">
+  <section id="panel" aria-live="polite">
     <p id="kicker"></p>
-    <h1 id="line" aria-live="polite"></h1>
+    <h1 id="line"></h1>
     <p id="sub"></p>
     <div id="controls"></div>
+    <a id="skip" href="#" hidden></a>
   </section>
-  <a id="skip" href="#" hidden></a>
 </main>
 <script src="config.js"></script>
 <script src="logic.js"></script>
