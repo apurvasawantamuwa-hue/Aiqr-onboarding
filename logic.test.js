@@ -29,7 +29,7 @@ test('fill and dayIndex', () => {
 });
 test('buildLead keeps only lead fields', () => {
   const lead = L.buildLead({ shop: 'S', category: 'jewellery', lang: 'en', walkIns: 300, choice: 'trial', city: 'Pune', phone: '9876543210', scene: 7, junk: 1 });
-  assert.deepStrictEqual(Object.keys(lead).sort(), ['at', 'category', 'choice', 'city', 'lang', 'phone', 'shop', 'walkIns']);
+  assert.deepStrictEqual(Object.keys(lead).sort(), ['at', 'category', 'choice', 'city', 'lang', 'phone', 'plan', 'shop', 'src', 'walkIns']);
 });
 test('erasedRatio measures how much of the gold layer is scratched off', () => {
   const px = (...alphas) => Uint8ClampedArray.from(alphas.flatMap((a) => [200, 160, 60, a]));
@@ -79,4 +79,15 @@ test('roi for a tiny shop never shows a fake multiple', () => {
 });
 test('roi for a big shop clears 5X', () => {
   assert.ok(L.roi(40, 60000).multiple >= 5);
+});
+test('readSource keeps only known source tags', () => {
+  assert.strictEqual(L.readSource('?src=sales-1001'), 'sales-1001');
+  assert.strictEqual(L.readSource('?industry=jewellery&src=printshop-12'), 'printshop-12');
+  assert.strictEqual(L.readSource('?src=<script>'), 'amuwa');
+  assert.strictEqual(L.readSource(''), 'amuwa');
+});
+test('buildLead carries the recommended plan and the source', () => {
+  const lead = L.buildLead({ shop: 'S', category: 'jewellery', lang: 'en', walkIns: 10, choice: 'trial', city: 'Pune', phone: '9876543210', plan: 'startup', src: 'printshop-12' });
+  assert.strictEqual(lead.plan, 'startup');
+  assert.strictEqual(lead.src, 'printshop-12');
 });

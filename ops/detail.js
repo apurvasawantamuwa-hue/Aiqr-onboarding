@@ -1,0 +1,131 @@
+// The order panel used by the team boards and the admin view.
+import { client, el, rpc, toast, fileUrl, uploadFile, requirementLabels, labelFor, PACKAGE_LABEL, STEP_LABEL } from './lib.js';
+
+const SETUP_KEYS = ['name', 'business_name', 'location', 'logo', 'delivery_address', 'pincode', 'social_links', 'youtube', 'google_reviews', 'website', 'catalogue', 'menu', 'banner'];
+const FILE_KEYS = ['logo', 'catalogue', 'menu', 'banner'];
+const CHECKS = ['store_created', 'content_added', 'rewards_set', 'requirements_applied', 'qr_tested'];
+let drawer;
+
+export function closeDetail() { if (drawer) { drawer.remove(); drawer = null; } }
+
+async function linkTo(path, text) {
+  const a = el('a', { textContent: text, href: '#', target: '_blank', rel: 'noopener' });
+  a.onclick = async (e) => { e.preventDefault(); const u = await fileUrl(path); if (u) window.open(u, '_blank', 'noopener'); };
+  return a;
+}
+const copyBtn = (text) => el('button', { type: 'button', className: 'btn small', textContent: 'Copy', onclick: () => navigator.clipboard.writeText(text).then(() => toast('Copied')) });
+
+export async function openDetail(id, me, onChange) {
+  closeDetail();
+  const sb = await client();
+  const [{ data: o }, { data: setup }, { data: files }, { data: hist }] = await Promise.all([
+    // phone, setup token and payment are not readable by teams; phone comes from order_phone() below
+    sb.from('orders').select('id, order_no, shop, owner_name, city, lang, plan_choice, package, is_trial, step, source, claimed_by, step_entered_at, payment_status, live_at, courier, tracking_no, store_link').eq('id', id).maybeSingle(),
+    sb.from('order_setup').select('data').eq('order_id', id).maybeSingle(),
+    sb.from('order_files').select('kind, path, at').eq('order_id', id).order('at'),
+    sb.from('order_history').select('from_step, to_step, note, at').eq('order_id', id).order('at'),
+  ]);
+  if (!o) { toast('This order is with another team now. Refresh the board.', true); onChange && onChange(); return; }
+  const data = (setup && setup.data) || {};
+  const labels = await requirementLabels();
+  const refresh = () => { onChange && onChange(); openDetail(id, me, onChange); };
+  const act = async (fn, okText) => { try { await fn(); if (okText) toast(okText); refresh(); } catch (e) { toast(e.message, true); } };
+
+  drawer = el('aside', { className: 'drawer', role: 'dialog', ariaLabel: 'Order ' + o.order_no });
+  const head = el('div', { style: 'display:flex;justify-content:space-between;gap:8px;align-items:start' },
+    el('div', null, el('h2', { textContent: o.shop }),
+      el('div', { className: 'muted', textContent: `${o.order_no} · ${PACKAGE_LABEL[o.package] || o.plan_choice}${o.is_trial ? ' · trial' : ''} · ${STEP_LABEL[o.step] || o.step}` })),
+    el('button', { type: 'button', className: 'btn small', textContent: 'Close', onclick: closeDetail }));
+  drawer.append(head);
+  if (!o.claimed_by && me.role !== 'admin') drawer.append(el('button', { type: 'button', className: 'btn', textContent: 'Claim this order', onclick: () => act(() => rpc('claim_order', { p_order: id }), 'Claimed') }));
+
+  // owner details
+  const kv = el('dl', { className: 'kv' });
+  for (const k of SETUP_KEYS) {
+    const v = data[k];
+    if (!v) continue;
+    kv.append(el('dt', { textContent: labelFor(k) }), el('dd', null, FILE_KEYS.includes(k) ? await linkTo(v, 'Open file') : v,
+      (k === 'delivery_address' || k === 'pincode') && o.step === 'dispatch' ? copyBtn(v) : null));
+  }
+  if (me.role === 'dispatch' || me.role === 'admin') o.phone = await rpc('order_phone', { p_order: id });
+  if (o.phone) kv.append(el('dt', { textContent: 'Phone' }), el('dd', null, o.phone, copyBtn(o.phone)));
+  drawer.append(el('h3', { textContent: 'Owner details' }), kv.children.length ? kv : el('p', { className: 'muted', textContent: 'The owner has not filled his setup link yet.' }));
+
+  const panel = { requirements: requirementsPanel, deployment: deploymentPanel, print: printPanel, dispatch: dispatchPanel }[o.step];
+  if (panel && (me.role === 'admin' || (me.role === 'production' && ['requirements', 'print'].includes(o.step)) || me.role === o.step)) {
+    drawer.append(...await panel({ o, id, sb, labels, files: files || [], act }));
+  }
+
+  drawer.append(el('h3', { textContent: 'Files' }), files && files.length
+    ? el('div', { style: 'display:grid;gap:4px' }, ...await Promise.all(files.map(async (f) => el('div', null, labelFor(f.kind) + ': ', await linkTo(f.path, 'open')))))
+    : el('p', { className: 'muted', textContent: 'No files yet.' }));
+  drawer.append(el('h3', { textContent: 'History' }), el('ul', { className: 'hist' }, ...(hist || []).map((h) =>
+    el('li', { textContent: `${new Date(h.at).toLocaleString('en-IN')} · ${h.from_step || ''} → ${h.to_step}${h.note ? ' · ' + h.note : ''}` }))));
+  document.body.append(drawer);
+}
+
+async function requirementsPanel({ o, id, sb, labels, act }) {
+  const [{ data: defs }, { data: items }] = await Promise.all([
+    sb.from('requirement_defs').select('key, label, required, sort').eq('package', o.package).order('sort'),
+    sb.from('requirement_items').select('key, value, status, note').eq('order_id', id),
+  ]);
+  const byKey = Object.fromEntries((items || []).map((i) => [i.key, i]));
+  const save = (key, patch) => sb.from('requirement_items').upsert({ order_id: id, key, ...byKey[key], ...patch }).then(({ error }) => { if (error) throw new Error(error.message); });
+  const list = (defs || []).map((d) => {
+    const it = byKey[d.key] || { value: '', status: 'pending', note: '' };
+    const value = el('textarea', { value: it.value, placeholder: 'What the owner gave', rows: 2 });
+    value.setAttribute('aria-label', d.label);
+    value.onchange = () => save(d.key, { value: value.value, status: it.status }).then(() => { byKey[d.key] = { ...it, value: value.value }; }).catch((e) => toast(e.message, true));
+    const seg = el('div', { className: 'seg' }, ...[['done', 'Done'], ['skipped', 'Skipped by owner'], ['pending', 'Pending']].map(([s, t]) =>
+      el('button', { type: 'button', textContent: t, ariaPressed: String(it.status === s), onclick: () => {
+        let note = it.note;
+        if (s === 'skipped') { note = prompt('Why did the owner skip this?') || ''; if (note.trim().length < 3) return toast('Add a short note for the skip.', true); }
+        act(() => save(d.key, { value: value.value, status: s, note }));
+      } })));
+    return el('div', { className: 'item' + (it.status !== 'pending' ? ' done' : '') },
+      el('div', { className: 'head' }, el('span', { textContent: d.label }), el('span', { className: 'tag' + (d.required ? '' : ' green'), textContent: d.required ? 'Required' : 'Optional' })),
+      value, seg, it.note ? el('small', { className: 'muted', textContent: 'Note: ' + it.note }) : null);
+  });
+  return [el('h3', { textContent: 'Requirements checklist' }), ...list,
+    el('button', { type: 'button', className: 'btn primary', textContent: 'Send to deployment', onclick: () => act(() => rpc('advance_order', { p_order: id }), 'Sent to deployment') })];
+}
+
+async function deploymentPanel({ o, id, sb, files, act }) {
+  const { data: checks } = await sb.from('deploy_checks').select('key, done').eq('order_id', id);
+  const done = Object.fromEntries((checks || []).map((c) => [c.key, c.done]));
+  const boxes = CHECKS.map((k) => {
+    const cb = el('input', { type: 'checkbox', checked: !!done[k] });
+    cb.onchange = () => act(() => sb.from('deploy_checks').upsert({ order_id: id, key: k, done: cb.checked }).then(({ error }) => { if (error) throw new Error(error.message); }));
+    return el('label', { className: 'check' }, cb, labelFor(k));
+  });
+  const link = el('input', { type: 'url', value: o.store_link || '', placeholder: 'https://…' });
+  link.setAttribute('aria-label', 'Store link');
+  link.onchange = () => act(() => rpc('set_store_link', { p_order: id, p_link: link.value }), 'Store link saved');
+  const qr = el('input', { type: 'file', accept: '.png,.pdf' });
+  qr.onchange = () => qr.files[0] && act(() => uploadFile(id, 'qr', qr.files[0]), 'QR file uploaded');
+  const hasQr = files.some((f) => f.kind === 'qr');
+  return [el('h3', { textContent: 'Deployment checklist' }), ...boxes,
+    el('label', null, 'Store page link', link),
+    el('label', null, hasQr ? 'QR file (uploaded — upload again to replace)' : 'QR file (PNG or PDF)', qr),
+    el('button', { type: 'button', className: 'btn primary', textContent: 'Send to print', onclick: () => act(() => rpc('advance_order', { p_order: id }), 'Sent to the print queue') })];
+}
+
+async function printPanel({ o, id, files, act }) {
+  const photo = el('input', { type: 'file', accept: '.png,.jpg,.jpeg,.webp' });
+  photo.onchange = () => photo.files[0] && act(() => uploadFile(id, 'stand_photo', photo.files[0]), 'Stand photo uploaded');
+  const qr = files.filter((f) => f.kind === 'qr').pop();
+  return [el('h3', { textContent: 'Print the stand' }),
+    el('p', { style: 'font-size:22px;font-weight:800;margin:0;color:var(--gold-2)', textContent: o.shop }),
+    qr ? el('div', null, 'QR file: ', await linkTo(qr.path, 'download')) : el('p', { className: 'err', textContent: 'No QR file yet. Ask deployment.' }),
+    el('label', null, 'Photo of the finished stand', photo),
+    el('button', { type: 'button', className: 'btn primary', textContent: 'Send to dispatch', onclick: () => act(() => rpc('advance_order', { p_order: id }), 'Sent to dispatch') })];
+}
+
+async function dispatchPanel({ o, id, act }) {
+  const courier = el('input', { type: 'text', value: o.courier || '', placeholder: 'Courier name' });
+  const track = el('input', { type: 'text', value: o.tracking_no || '', placeholder: 'Tracking number' });
+  courier.setAttribute('aria-label', 'Courier'); track.setAttribute('aria-label', 'Tracking number');
+  return [el('h3', { textContent: 'Ship it' }), courier, track,
+    el('button', { type: 'button', className: 'btn', textContent: 'Save courier and tracking', onclick: () => act(() => rpc('set_dispatch', { p_order: id, p_courier: courier.value, p_tracking: track.value }), 'Saved — the owner gets the tracking number') }),
+    el('button', { type: 'button', className: 'btn primary', textContent: 'Mark delivered', onclick: () => act(() => rpc('advance_order', { p_order: id }), 'Delivered') })];
+}

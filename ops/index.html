@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>AIQR Operations · Sign in</title>
+<link rel="stylesheet" href="ops.css">
+</head>
+<body>
+<form class="narrow" id="f">
+  <h1 style="margin:0;color:var(--gold-2);font-size:20px">AIQR Operations</h1>
+  <p class="muted" style="margin:0">Sign in with your Amuwa team account.</p>
+  <label>Email <input type="email" id="email" autocomplete="username" required></label>
+  <label>Password <input type="password" id="pw" autocomplete="current-password" required></label>
+  <p class="err" id="err" role="alert"></p>
+  <button class="btn primary" type="submit">Sign in</button>
+  <button class="btn small" type="button" id="forgot">Forgot password?</button>
+</form>
+<form class="narrow" id="setpw" hidden>
+  <h1 style="margin:0;color:var(--gold-2);font-size:20px">Set your password</h1>
+  <p class="muted" style="margin:0">Choose a password for your Amuwa team account. At least 8 characters.</p>
+  <label>New password <input type="password" id="newpw" autocomplete="new-password" minlength="8" required></label>
+  <p class="err" id="err2" role="alert"></p>
+  <button class="btn primary" type="submit">Save password</button>
+</form>
+<script type="module">
+import { signIn, myStaff, homeFor, client } from './lib.js';
+const err = document.getElementById('err');
+// Invite and reset links land here with type=invite/recovery; read it before the client consumes the link.
+const linkType = (location.hash + location.search).match(/type=(invite|recovery)/)?.[1];
+if (linkType) {
+  document.getElementById('f').hidden = true;
+  document.getElementById('setpw').hidden = false;
+}
+document.getElementById('setpw').onsubmit = async (e) => {
+  e.preventDefault();
+  const err2 = document.getElementById('err2'); err2.textContent = '';
+  const { error } = await (await client()).auth.updateUser({ password: document.getElementById('newpw').value });
+  if (error) { err2.textContent = error.message; return; }
+  history.replaceState(null, '', location.pathname);
+  await route();
+};
+document.getElementById('forgot').onclick = async () => {
+  const email = document.getElementById('email').value.trim();
+  if (!email) { err.textContent = 'Type your email first, then tap Forgot password.'; return; }
+  const { error } = await (await client()).auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+  err.textContent = error ? error.message : 'Check your email for a link to set a new password.';
+};
+async function route() {
+  const me = await myStaff();
+  if (!me) return;
+  const home = homeFor(me.role);
+  if (home) location.href = home;
+  else err.textContent = 'Your account has no team yet. Ask an admin.';
+}
+document.getElementById('f').onsubmit = async (e) => {
+  e.preventDefault(); err.textContent = '';
+  try { await signIn(document.getElementById('email').value.trim(), document.getElementById('pw').value); await route(); }
+  catch (x) { err.textContent = x.message === 'Invalid login credentials' ? 'Wrong email or password.' : x.message; }
+};
+if (!linkType) route().catch(() => {});
+else client(); // lets the client read the link and sign in for the password form
+</script>
+</body>
+</html>

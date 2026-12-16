@@ -85,15 +85,23 @@
   const WALKER = '<svg viewBox="0 0 40 100" aria-hidden="true"><path d="M20 4a9 9 0 1 1 0 18a9 9 0 1 1 0-18zM8 98 10 42Q20 28 30 42l2 56z" fill="rgba(246,220,143,.12)" stroke="#f6dc8f" stroke-width="2" stroke-dasharray="4 3"/></svg>';
 
   // ---------- saving ----------
+  const SOURCE = L.readSource(location.search);
+  function pixel(event) { if (window.fbq) window.fbq('track', event); }
+  if (CONFIG.metaPixelId) { // Meta Pixel for retargeting, only when an ID is set
+    /* eslint-disable */ !function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');
+    window.fbq('init', CONFIG.metaPixelId); window.fbq('track', 'PageView');
+  }
   // shortcut: leads post to one address and fall back to this phone's storage; replace with the Amuwa CRM API when automations are built.
   async function send(record) {
     if (!CONFIG.saveUrl) return false;
-    try { await fetch(CONFIG.saveUrl, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(record) }); return true; }
-    catch { return false; }
+    try { // sent only when the intake endpoint confirms the save
+      const res = await fetch(CONFIG.saveUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ src: SOURCE, ...record }) });
+      return res.ok && (await res.json()).ok === true;
+    } catch { return false; }
   }
   async function saveLead() { // true only if it was sent
-    const lead = { ...L.buildLead({ ...state, category: 'jewellery', walkIns: state.A }), bill: state.B, saved: state.roi && state.roi.saved, multiple: state.roi && state.roi.multiple };
-    if (await send({ type: 'lead', ...lead })) return true;
+    const lead = { ...L.buildLead({ ...state, category: 'jewellery', walkIns: state.A, plan: (state.roi && state.roi.plan) || 'startup', src: SOURCE }), bill: state.B, saved: state.roi && state.roi.saved, multiple: state.roi && state.roi.multiple };
+    if (await send({ type: 'lead', ...lead })) { pixel('Lead'); return true; }
     try { L.queueLead(localStorage, lead); } catch { /* storage blocked */ }
     return false;
   }
@@ -102,7 +110,7 @@
     for (const lead of list) if (!(await send({ type: 'lead', ...lead }))) L.queueLead(localStorage, lead);
   }
   const counted = new Set();
-  function countScene(n) { if (!counted.has(n)) { counted.add(n); send({ type: 'scene', scene: n, at: new Date().toISOString() }); } }
+  function countScene(n) { if (!counted.has(n)) { counted.add(n); send({ type: 'scene', screen: n }); } }
 
   // ---------- navigation ----------
   function go(n, push = true) {

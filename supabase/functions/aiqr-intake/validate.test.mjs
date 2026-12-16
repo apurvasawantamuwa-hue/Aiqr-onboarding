@@ -1,0 +1,45 @@
+import test from 'node:test';
+import assert from 'node:assert';
+import { validateLead, validateEvent } from './validate.js';
+
+const lead = { type: 'lead', shop: 'Swarna Jewellers', category: 'jewellery', lang: 'hi', walkIns: 10, choice: 'trial',
+  city: 'Pune', phone: '+91 98765 43210', at: '2026-12-16T10:00:00Z', bill: 30000, saved: 936, multiple: 8.4, plan: 'startup', src: 'sales-1001' };
+
+test('validateLead accepts the page lead and cleans the phone', () => {
+  const r = validateLead(lead);
+  assert.strictEqual(r.ok, true);
+  assert.strictEqual(r.lead.phone, '9876543210');
+  assert.strictEqual(r.lead.source, 'sales:1001');
+  assert.strictEqual(r.lead.plan, 'startup');
+});
+test('validateLead rejects bad phone and shop names', () => {
+  assert.strictEqual(validateLead({ ...lead, phone: '12345' }).ok, false);
+  assert.strictEqual(validateLead({ ...lead, shop: '' }).ok, false);
+  assert.strictEqual(validateLead({ ...lead, shop: 'x'.repeat(40) }).ok, false);
+});
+test('sources are mapped or fall back to amuwa', () => {
+  assert.strictEqual(validateLead({ ...lead, src: 'printshop-12' }).lead.source, 'printshop:12');
+  assert.strictEqual(validateLead({ ...lead, src: 'partner-sanjli' }).lead.source, 'partner:sanjli');
+  assert.strictEqual(validateLead({ ...lead, src: 'bogus!!' }).lead.source, 'amuwa');
+  assert.strictEqual(validateLead({ ...lead, src: undefined }).lead.source, 'amuwa');
+});
+test('unknown choice and plan fall back safely', () => {
+  const r = validateLead({ ...lead, choice: 'gold', plan: 'x' });
+  assert.strictEqual(r.ok, false);
+  assert.strictEqual(validateLead({ ...lead, plan: 'x' }).lead.plan, 'basic');
+});
+test('validateEvent', () => {
+  assert.deepStrictEqual(validateEvent({ screen: 3, src: 'sales-1001' }), { ok: true, screen: 3, source: 'sales:1001' });
+  assert.strictEqual(validateEvent({ screen: 12 }).ok, false);
+  assert.strictEqual(validateEvent({ screen: '3' }).ok, false);
+});
+
+test('repeatAction: update a lead, note an order in progress, start fresh after cancel, close or no order', async () => {
+  const { repeatAction } = await import('./validate.js');
+  assert.strictEqual(repeatAction('lead'), 'update');
+  assert.strictEqual(repeatAction('deployment'), 'note');
+  assert.strictEqual(repeatAction('live'), 'note');
+  assert.strictEqual(repeatAction('cancelled'), 'insert');
+  assert.strictEqual(repeatAction('closed'), 'insert');
+  assert.strictEqual(repeatAction(undefined), 'insert');
+});

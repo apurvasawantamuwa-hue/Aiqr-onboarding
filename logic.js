@@ -51,7 +51,7 @@
 
   function buildLead(s) {
     return { shop: s.shop, category: s.category, lang: s.lang, walkIns: s.walkIns,
-      choice: s.choice, city: s.city, phone: s.phone, at: new Date().toISOString() };
+      choice: s.choice, city: s.city, phone: s.phone, plan: s.plan, src: s.src, at: new Date().toISOString() };
   }
 
   // Share of sampled pixels whose alpha is 0. data = RGBA bytes; step = sample every Nth pixel.
@@ -78,7 +78,14 @@
   function safeGet(storage, key) { try { return storage.getItem(key) || ''; } catch { return ''; } }
   function safeSet(storage, key, value) { try { storage.setItem(key, value); } catch { /* storage blocked */ } }
 
-  const api = { roi, formatRupees, cleanPhone, cleanShopName, makeCouponCode, fill, dayIndex, buildLead,
+  // Who brought the owner, from the page address (?src=sales-1001). Anything unknown counts as Amuwa's own page.
+  function readSource(search) {
+    const m = /[?&]src=([^&]*)/.exec(String(search || ''));
+    const v = m ? decodeURIComponent(m[1]).toLowerCase() : '';
+    return /^(partner-[a-z0-9-]{1,30}|printshop-[0-9]{1,8}|sales-[0-9]{3,6})$/.test(v) ? v : 'amuwa';
+  }
+
+  const api = { readSource, roi, formatRupees, cleanPhone, cleanShopName, makeCouponCode, fill, dayIndex, buildLead,
     erasedRatio, queueLead, takePending, safeGet, safeSet };
   if (typeof module !== 'undefined') module.exports = api;
   else globalThis.AIQRLogic = api;

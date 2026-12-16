@@ -14,7 +14,8 @@ const CONFIG = {
   bakedShop: 'Shree Jewellers', // the name painted into the scene images
   customer: { name: 'Priya', friend: 'Neha', phone: '98••• ••210', bill: 48000, returnBill: 62000 },
   coupon: 'AIQR-7KQ2M',
-  saveUrl: '',
+  saveUrl: 'https://ygbtqguullzkilwrnyod.supabase.co/functions/v1/aiqr-intake',
+  metaPixelId: '',
   paymentUrl: '',
   helpWhatsApp: '919930760924', // Amuwa's public number, for the "not sent yet" fallback
 };
