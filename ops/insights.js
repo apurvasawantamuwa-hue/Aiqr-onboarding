@@ -1,11 +1,10 @@
 // Onboarding insights: read-only. Signups, trial requests, where visitors stop, sources and cities.
-import { requireRole, client, el, signOut, toast, STEP_LABEL } from './lib.js';
+import { requireRole, client, el, toast, mountShell, STEP_LABEL } from './lib.js';
 
 const me = await requireRole(['onboarding', 'admin']);
 const sb = await client();
 const main = document.getElementById('main');
-document.getElementById('who').textContent = me.name || me.email;
-document.getElementById('out').onclick = signOut;
+mountShell(me, 'insights');
 
 const [{ data: days, error: e1 }, { data: screens, error: e2 }, { data: signups, error: e3 }] = await Promise.all([
   sb.from('insights_signups').select('*').order('day', { ascending: false }),
@@ -38,12 +37,12 @@ main.replaceChildren(
     ...[['Signups today', sum(today, 'signups')], ['Signups this week', sum(within(7), 'signups')], ['Signups this month', sum(month, 'signups')],
       ['Trial requests (30 days)', sum(month, 'trials')], ['Basic', sum(month, 'basic')], ['Startup', sum(month, 'startup')], ['Enterprise', sum(month, 'enterprise')]]
       .map(([t, n]) => el('div', { className: 'stat' }, el('b', { textContent: n }), t))),
-  el('section', null, el('h2', { textContent: 'Where visitors stop (last 30 days)', style: 'font-size:16px;color:var(--gold-2)' }),
+  el('section', { className: 'panel' }, el('h2', { textContent: 'Where visitors stop (last 30 days)' }),
     el('p', { className: 'muted', textContent: 'How many visitors reached each screen of the onboarding page. A big drop between two screens shows where owners lose interest.' }),
     bars(screenRows, 's', 'n')),
-  el('section', null, el('h2', { textContent: 'Signups by source', style: 'font-size:16px;color:var(--gold-2)' }), bars(groupCount(signups || [], 'source'), 'k', 'n')),
-  el('section', null, el('h2', { textContent: 'Signups by city', style: 'font-size:16px;color:var(--gold-2)' }), bars(groupCount(signups || [], 'city').slice(0, 15), 'k', 'n')),
-  el('section', null, el('h2', { textContent: 'Latest signups', style: 'font-size:16px;color:var(--gold-2)' }),
+  el('section', { className: 'panel' }, el('h2', { textContent: 'Signups by source' }), bars(groupCount(signups || [], 'source'), 'k', 'n')),
+  el('section', { className: 'panel' }, el('h2', { textContent: 'Signups by city' }), bars(groupCount(signups || [], 'city').slice(0, 15), 'k', 'n')),
+  el('section', { className: 'panel' }, el('h2', { textContent: 'Latest signups' }),
     el('div', { style: 'overflow-x:auto' }, el('table', null,
       el('thead', null, el('tr', null, ...['Order', 'Shop', 'City', 'Choice', 'Step', 'Source', 'Date'].map((h) => el('th', { textContent: h })))),
       el('tbody', null, ...(signups || []).slice(0, 100).map((s) => el('tr', null,

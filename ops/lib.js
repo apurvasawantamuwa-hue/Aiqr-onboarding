@@ -1,5 +1,5 @@
 // Shared code for the AIQR operations pages. Pure helpers first (tested in Node), Supabase helpers after.
-export const STEP_LABEL = { requirements: 'Requirements', deployment: 'Deployment', print: 'Print queue', dispatch: 'Dispatch', live: 'Live' };
+export const STEP_LABEL = { lead: 'New lead', requirements: 'Requirements', deployment: 'Deployment', print: 'Print queue', dispatch: 'Dispatch', live: 'Live', closed: 'Closed', cancelled: 'Cancelled' };
 export const PACKAGE_LABEL = { basic: 'Basic ₹5,000', startup: 'Startup ₹10,000', enterprise: 'Enterprise ₹25,000' };
 const FIXED_LABELS = {
   name: 'Owner name', business_name: 'Business name', location: 'Location', logo: 'Logo', delivery_address: 'Delivery address',
@@ -105,6 +105,57 @@ export function el(tag, props, ...kids) {
   const e = Object.assign(document.createElement(tag), props || {});
   e.append(...kids.filter((k) => k != null && k !== false));
   return e;
+}
+export function initials(name) {
+  return String(name || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?';
+}
+const AVATAR_TINTS = ['#DB2777', '#2563EB', '#7C3AED', '#059669', '#EA580C', '#0891B2'];
+export function avatar(name, cls = '') {
+  if (!name) return el('span', { className: 'avatar none ' + cls, textContent: '?', title: 'Unclaimed' });
+  const tint = AVATAR_TINTS[[...name].reduce((n, c) => n + c.charCodeAt(0), 0) % AVATAR_TINTS.length];
+  const a = el('span', { className: 'avatar ' + cls, textContent: initials(name), title: name });
+  a.style.background = tint;
+  return a;
+}
+
+// Left rail shared by every staff page. Icons are fixed SVG strings (no user text goes into innerHTML).
+const ICON = {
+  today: '<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',
+  orders: '<path d="M9 6h12M9 12h12M9 18h12"/><circle cx="4" cy="6" r="1.2"/><circle cx="4" cy="12" r="1.2"/><circle cx="4" cy="18" r="1.2"/>',
+  boards: '<rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="10" rx="1.5"/><rect x="17" y="4" width="4" height="13" rx="1.5"/>',
+  insights: '<path d="M4 20V11M10 20V5M16 20v-6M21 20H3"/>',
+  settings: '<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.2A6 6 0 0 1 21.5 20"/>',
+  partners: '<path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/>',
+  out: '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/>',
+};
+const RAIL = {
+  admin: [['today', 'Today', 'admin.html#today'], ['orders', 'Orders', 'admin.html#orders'], ['boards', 'Boards', 'board.html'], ['insights', 'Insights', 'insights.html'],
+    null, ['settings', 'Settings', 'admin.html#settings'], ['users', 'Users', 'admin.html#users'], ['partners', 'Partners', 'admin.html#partners']],
+  production: [['boards', 'Board', 'board.html']], deployment: [['boards', 'Board', 'board.html']], dispatch: [['boards', 'Board', 'board.html']],
+  onboarding: [['insights', 'Insights', 'insights.html']],
+};
+const svg = (key) => { const s = el('span'); s.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[key]}</svg>`; return s.firstChild; };
+function navLink([k, text, href]) {
+  const a = el('a', { className: 'nav', href }, svg(k), el('span', { textContent: text }));
+  a.dataset.k = k;
+  return a;
+}
+export function setActive(key) {
+  document.querySelectorAll('.rail .nav').forEach((a) => (a.dataset.k === key ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
+}
+export function mountShell(me, active) {
+  const rail = document.getElementById('rail');
+  const nav = el('nav', { ariaLabel: 'Main' }, ...(RAIL[me.role] || []).map((it) => it
+    ? navLink(it)
+    : el('div', { className: 'sep' })));
+  rail.replaceChildren(
+    el('a', { className: 'mark', href: homeFor(me.role) || 'index.html', title: 'Amuwa Corporation' }, el('img', { src: '../assets/amuwa-mark.png', alt: 'Amuwa' })),
+    nav,
+    el('button', { type: 'button', className: 'nav me', title: 'Sign out', onclick: signOut, style: 'border:0;background:none;cursor:pointer' }, svg('out'), el('span', { textContent: 'Sign out' })));
+  setActive(active);
+  const who = document.getElementById('who');
+  if (who) who.replaceChildren(el('span', { textContent: me.name || me.email }), avatar(me.name || me.email));
 }
 export function toast(text, bad) {
   const t = el('div', { className: 'toast' + (bad ? ' bad' : ''), textContent: text, role: 'status' });

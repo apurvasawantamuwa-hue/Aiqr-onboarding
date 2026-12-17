@@ -5,25 +5,38 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>AIQR Operations · Sign in</title>
+<link rel="icon" href="../assets/amuwa-mark.png">
 <link rel="stylesheet" href="ops.css">
 </head>
 <body>
+<div class="auth">
+<section class="brand">
+  <div class="logo"><img src="../assets/amuwa-logo.png" alt="Amuwa Corporation"></div>
+  <div>
+    <h2>AIQR Operations</h2>
+    <p>Every AIQR order, from paid lead to live stand, in one place for the whole team.</p>
+    <div class="steps"><span>Requirements</span><span>Deployment</span><span>Print</span><span>Dispatch</span><span>Live</span></div>
+  </div>
+</section>
+<div class="side">
 <form class="narrow" id="f">
-  <h1 style="margin:0;color:var(--gold-2);font-size:20px">AIQR Operations</h1>
-  <p class="muted" style="margin:0">Sign in with your Amuwa team account.</p>
+  <h1>Sign in</h1>
+  <p class="muted" style="margin:0 0 6px">Use your Amuwa team account.</p>
   <label>Email <input type="email" id="email" autocomplete="username" required></label>
   <label>Password <input type="password" id="pw" autocomplete="current-password" required></label>
   <p class="err" id="err" role="alert"></p>
   <button class="btn primary" type="submit">Sign in</button>
-  <button class="btn small" type="button" id="forgot">Forgot password?</button>
+  <button class="link" type="button" id="forgot">Forgot password?</button>
 </form>
 <form class="narrow" id="setpw" hidden>
-  <h1 style="margin:0;color:var(--gold-2);font-size:20px">Set your password</h1>
-  <p class="muted" style="margin:0">Choose a password for your Amuwa team account. At least 8 characters.</p>
+  <h1>Set your password</h1>
+  <p class="muted" style="margin:0 0 6px">Choose a password for your Amuwa team account. At least 8 characters.</p>
   <label>New password <input type="password" id="newpw" autocomplete="new-password" minlength="8" required></label>
   <p class="err" id="err2" role="alert"></p>
   <button class="btn primary" type="submit">Save password</button>
 </form>
+</div>
+</div>
 <script type="module">
 import { signIn, myStaff, homeFor, client } from './lib.js';
 const err = document.getElementById('err');

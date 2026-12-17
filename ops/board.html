@@ -5,16 +5,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>AIQR Operations · Board</title>
+<link rel="icon" href="../assets/amuwa-mark.png">
 <link rel="stylesheet" href="ops.css">
 </head>
 <body>
-<header class="top">
-  <h1 id="title">Board</h1>
-  <input type="text" id="q" placeholder="Search shop or order no." aria-label="Search" style="max-width:240px">
-  <span class="who" id="who"></span>
-  <button class="btn small" id="out" type="button">Sign out</button>
-</header>
-<main class="wrap"><div class="board" id="board"></div></main>
+<aside class="rail" id="rail"></aside>
+<div class="main">
+  <header class="top">
+    <h1><span id="title">Board</span><small id="sub">Orders waiting on your team</small></h1>
+    <input type="text" id="q" placeholder="Search shop or order no." aria-label="Search">
+    <span class="who" id="who"></span>
+  </header>
+  <main class="wrap"><div class="board" id="board"></div></main>
+</div>
 <script type="module" src="board.js"></script>
 </body>
 </html>

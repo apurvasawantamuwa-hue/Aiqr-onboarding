@@ -1,44 +1,104 @@
 // Admin view: today, all orders (confirm, move, cancel, invoice), settings, users, partners.
-import { requireRole, client, el, rpc, toast, signOut, waitedLabel, STEP_LABEL, PACKAGE_LABEL } from './lib.js';
+import { requireRole, client, el, rpc, toast, waitedLabel, avatar, mountShell, setActive, STEP_LABEL, PACKAGE_LABEL } from './lib.js';
 import { openDetail } from './detail.js';
 import { SUPABASE_URL } from './config.js';
 
 const me = await requireRole(['admin']);
 const sb = await client();
 const view = document.getElementById('view');
-document.getElementById('who').textContent = me.name || me.email;
-document.getElementById('out').onclick = signOut;
+mountShell(me, 'today');
 const STEPS = ['lead', 'requirements', 'deployment', 'print', 'dispatch', 'live', 'closed', 'cancelled'];
 const PRICE = { basic: 5000, startup: 10000, enterprise: 25000 };
 let refreshList = () => {}; // set by the Orders tab so admin actions refresh the list behind the drawer
 const inr = (n) => '₹' + Number(n || 0).toLocaleString('en-IN');
 
 const TABS = { today, orders, settings, users, partners };
-const tabs = document.getElementById('tabs');
+const SUBS = { orders: 'Confirm, move, cancel and invoice', settings: 'Overdue limits, switches and requirements', users: 'Who can sign in, and their team', partners: 'Referral partners, print shops and sales links' };
 function show(name) {
-  tabs.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.t === name)));
+  if (!TABS[name]) name = 'today';
+  setActive(name);
+  const h = new Date().getHours();
+  document.getElementById('title').textContent = name === 'today' ? `Good ${h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'}, ${(me.name || '').split(' ')[0] || 'there'}` : name[0].toUpperCase() + name.slice(1);
+  document.getElementById('sub').textContent = name === 'today' ? new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' }) : SUBS[name];
   view.replaceChildren(el('p', { className: 'muted', textContent: 'Loading…' }));
   TABS[name]().catch((e) => toast(e.message, true));
 }
-tabs.append(...Object.keys(TABS).map((t) => el('button', { type: 'button', className: 'btn small', textContent: t[0].toUpperCase() + t.slice(1), onclick: () => show(t) })));
-tabs.querySelectorAll('button').forEach((b) => { b.dataset.t = b.textContent.toLowerCase(); });
+window.addEventListener('hashchange', () => show(location.hash.slice(1)));
+
+const SHORT = { lead: 'NEW', requirements: 'REQ', deployment: 'DEP', print: 'PRT', dispatch: 'DSP', live: 'LIVE' };
+const withStep = (node, step) => { node.dataset.step = step; return node; };
 
 async function today() {
-  const [{ data: all }, { data: cards }] = await Promise.all([
-    sb.from('orders').select('step, package, created_at'),
-    sb.from('board_cards').select('*').eq('overdue', true),
+  const [{ data: all, error }, { data: cards }] = await Promise.all([
+    sb.from('orders').select('id, order_no, shop, city, step, package, created_at'),
+    sb.from('board_cards').select('*'),
   ]);
-  const count = (f) => (all || []).filter(f).length;
+  if (error) throw new Error(error.message);
+  const orders = all || [], active = cards || [];
   const since = new Date(); since.setHours(0, 0, 0, 0);
+  const count = (s) => orders.filter((o) => o.step === s).length;
+  const late = (s) => active.filter((c) => c.step === s && c.overdue).length;
+  const leads = orders.filter((o) => o.step === 'lead').sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+  const newToday = orders.filter((o) => new Date(o.created_at) >= since).length;
+  const tile = (step, label, n, note) => withStep(el('a', { className: 'tile', href: step === 'lead' ? '#orders' : 'board.html' },
+    el('span', { textContent: label }), el('b', { textContent: n }), el('small', { textContent: note })), step);
+  const lateNote = (s) => (late(s) ? late(s) + ' overdue' : 'On time');
+  const overdue = active.filter((c) => c.overdue).sort((a, b) => b.waited_hours - a.waited_hours);
+  const orow = (o, sub, mid, right) => withStep(el('button', { type: 'button', className: 'orow', onclick: () => orderPanel(o.id) },
+    el('span', { className: 'ic', textContent: SHORT[o.step] || '' }), el('span', null, el('b', { textContent: o.shop }), el('small', { textContent: sub })), mid, right), o.step);
+
   view.replaceChildren(
-    el('div', { className: 'stats' },
-      ...[['New leads today', count((o) => new Date(o.created_at) >= since)], ['Waiting to confirm', count((o) => o.step === 'lead')],
-        ...['requirements', 'deployment', 'print', 'dispatch', 'live'].map((s) => [STEP_LABEL[s], count((o) => o.step === s)])]
-        .map(([t, n]) => el('div', { className: 'stat' }, el('b', { textContent: n }), t))),
-    el('h2', { textContent: 'Overdue', style: 'color:var(--gold-2);font-size:17px' }),
-    (cards || []).length ? table(['Order', 'Shop', 'Step', 'Claimed by', 'Waiting'], cards.map((c) =>
-      [c.order_no, c.shop, STEP_LABEL[c.step], c.claimer_name || '—', waitedLabel(Number(c.waited_hours))]), cards.map((c) => c.id))
-      : el('p', { className: 'muted', textContent: 'Nothing overdue.' }));
+    el('div', { className: 'tiles' },
+      tile('lead', 'Leads to confirm', leads.length, newToday ? newToday + ' new today' : 'No new leads today'),
+      ...['requirements', 'deployment', 'print', 'dispatch'].map((s) => tile(s, STEP_LABEL[s], count(s), lateNote(s))),
+      tile('live', 'Live', count('live'), 'Stands on counters')),
+    el('div', { className: 'grid2' },
+      el('div', { style: 'display:grid;gap:18px' },
+        el('div', { className: 'panel' }, el('h2', null, 'Needs attention', overdue.length ? el('span', { className: 'tag red', textContent: overdue.length + ' overdue' }) : null),
+          overdue.length ? el('div', { className: 'rows' }, ...overdue.map((c) => orow(c, `${c.order_no} · ${STEP_LABEL[c.step]} · ${c.claimer_name || 'Unclaimed'}`,
+            avatar(c.claimer_name), el('span', { className: 'wait', textContent: waitedLabel(Number(c.waited_hours)) }))))
+            : el('div', { className: 'calm', textContent: 'Nothing overdue. Every order is on time.' })),
+        el('div', { className: 'panel' }, el('h2', null, 'Leads to confirm', leads.length ? el('span', { className: 'tag', textContent: leads.length }) : null),
+          leads.length ? el('div', { className: 'rows' }, ...leads.slice(0, 8).map((o) => orow(o, `${o.order_no}${o.city ? ' · ' + o.city : ''}`,
+            el('span', { className: 'tag plain', textContent: PACKAGE_LABEL[o.package] || 'No package yet' }), el('span', { className: 'btn small', textContent: 'Open' }))))
+            : el('p', { className: 'muted', style: 'margin:0', textContent: 'No leads waiting. New signups from the onboarding page land here.' }))),
+      el('div', { style: 'display:grid;gap:18px' }, trend(orders), load(active))));
+}
+
+// New orders per day for the last 14 days, as an area chart. Bars start at a small height so empty days still show.
+function trend(orders) {
+  const days = Array.from({ length: 14 }, (_, i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - 13 + i); return d; });
+  const per = days.map((d) => orders.filter((o) => { const c = new Date(o.created_at); return c >= d && c < new Date(d.getTime() + 864e5); }).length);
+  const total = per.reduce((a, b) => a + b, 0), max = Math.max(1, ...per);
+  const pts = per.map((n, i) => [i * (600 / 13), 150 - (n / max) * 130]);
+  // smooth curve through the points (Catmull-Rom turned into cubic Bezier segments)
+  const f = (n) => n.toFixed(1);
+  const line = pts.reduce((d, p, i) => {
+    if (!i) return `M${f(p[0])} ${f(p[1])}`;
+    const p0 = pts[i - 2] || pts[i - 1], p1 = pts[i - 1], p3 = pts[i + 1] || p;
+    return d + ` C${f(p1[0] + (p[0] - p0[0]) / 6)} ${f(p1[1] + (p[1] - p0[1]) / 6)} ${f(p[0] - (p3[0] - p1[0]) / 6)} ${f(p[1] - (p3[1] - p1[1]) / 6)} ${f(p[0])} ${f(p[1])}`;
+  }, '');
+  const box = el('div', { className: 'panel chart' }, el('h2', null, 'New orders, last 14 days'), el('div', { className: 'big', textContent: total + (total === 1 ? ' order' : ' orders') }));
+  const g = el('div');
+  g.innerHTML = `<svg viewBox="0 0 600 160" preserveAspectRatio="none" role="img" aria-label="${total} new orders in the last 14 days">
+    <defs><linearGradient id="ar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6D4AE8" stop-opacity=".28"/><stop offset="1" stop-color="#6D4AE8" stop-opacity="0"/></linearGradient></defs>
+    <path d="${line} L600 160 L0 160 Z" fill="url(#ar)"/><path d="${line}" fill="none" stroke="#6D4AE8" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>`;
+  box.append(g.firstElementChild, el('div', { className: 'axis' }, el('span', { textContent: days[0].toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) }), el('span', { textContent: 'Today' })));
+  return box;
+}
+
+// Open work per team as a ring.
+function load(active) {
+  const teams = [['Production', 'requirements', active.filter((c) => c.step === 'requirements' || c.step === 'print').length],
+    ['Deployment', 'deployment', active.filter((c) => c.step === 'deployment').length], ['Dispatch', 'dispatch', active.filter((c) => c.step === 'dispatch').length]];
+  const total = teams.reduce((a, t) => a + t[2], 0), C = 2 * Math.PI * 42;
+  let off = 0;
+  const arcs = teams.map(([, step, n]) => { const len = total ? (n / total) * C : 0; const s = `<circle cx="56" cy="56" r="42" fill="none" stroke="var(--c-${step})" stroke-width="14" stroke-dasharray="${len} ${C - len}" stroke-dashoffset="${-off}" transform="rotate(-90 56 56)"/>`; off += len; return s; }).join('');
+  const ring = el('div');
+  ring.innerHTML = `<svg viewBox="0 0 112 112" role="img" aria-label="${total} open orders across teams"><circle cx="56" cy="56" r="42" fill="none" stroke="#EEF0F6" stroke-width="14"/>${arcs}
+    <text x="56" y="54" text-anchor="middle" font-size="24" font-weight="800" fill="#141826">${total}</text><text x="56" y="72" text-anchor="middle" font-size="11" fill="#5C6378">open</text></svg>`;
+  return el('div', { className: 'panel' }, el('h2', null, 'Team load'),
+    el('div', { className: 'ring' }, ring.firstElementChild, el('div', { className: 'legend' }, ...teams.map(([name, step, n]) => withStep(el('div', null, el('i'), name, el('b', { textContent: n })), step)))));
 }
 
 function table(head, rows, ids) {
@@ -66,7 +126,7 @@ async function orders() {
     const { data, error } = await query;
     if (error) return toast(error.message, true);
     out.replaceChildren(table(['Order', 'Shop', 'City', 'Choice', 'Step', 'Source', 'Signed up'],
-      data.map((o) => [o.order_no, o.shop, o.city, o.plan_choice, STEP_LABEL[o.step] || o.step, o.source, new Date(o.created_at).toLocaleDateString('en-IN')]), data.map((o) => o.id)));
+      data.map((o) => [o.order_no, o.shop, o.city, o.plan_choice, withStep(el('span', { className: 'tag step', textContent: STEP_LABEL[o.step] || o.step }), o.step), o.source || '—', new Date(o.created_at).toLocaleDateString('en-IN')]), data.map((o) => o.id)));
   };
   refreshList = run;
   Object.values(f).forEach((x) => { x.onchange = run; });
@@ -202,4 +262,4 @@ async function partners() {
       el('button', { type: 'button', className: 'btn small', textContent: 'Copy link', onclick: () => navigator.clipboard.writeText(linkFor(p)).then(() => toast('Copied')) })])));
 }
 
-show('today');
+show(location.hash.slice(1) || 'today');

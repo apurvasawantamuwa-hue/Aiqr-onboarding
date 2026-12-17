@@ -5,20 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>AIQR Operations · Admin</title>
+<link rel="icon" href="../assets/amuwa-mark.png">
 <link rel="stylesheet" href="ops.css">
 </head>
 <body>
-<header class="top">
-  <h1>Admin</h1>
-  <a class="btn small" href="board.html" style="display:inline-grid;place-items:center;text-decoration:none">All boards</a>
-  <a class="btn small" href="insights.html" style="display:inline-grid;place-items:center;text-decoration:none">Insights</a>
-  <span class="who" id="who"></span>
-  <button class="btn small" id="out" type="button">Sign out</button>
-</header>
-<main class="wrap">
-  <nav class="tabs" id="tabs" aria-label="Admin sections"></nav>
-  <section id="view"></section>
-</main>
+<aside class="rail" id="rail"></aside>
+<div class="main">
+  <header class="top">
+    <h1><span id="title">Today</span><small id="sub"></small></h1>
+    <span class="who" id="who"></span>
+  </header>
+  <main class="wrap"><section id="view"></section></main>
+</div>
 <script type="module" src="admin.js"></script>
 </body>
 </html>
