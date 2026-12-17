@@ -13,7 +13,7 @@ web
 - **Dispatch team** (laptop): ship the printed stand, save courier and tracking, mark delivered.
 - **Admin (the founder, "sir")**: confirms paid orders, moves or cancels orders, sees everything. First thing each morning: the pipeline and what is stuck (overdue steps, who holds them, new leads to confirm).
 - **Onboarding team**: read-only insights (signups, trial requests, where visitors drop off on the onboarding page). They do not call or close.
-- **Shop owner** (phone, once): fills the setup link (name, location, logo, address, pincode, links).
+- **Shop owner**: gives only basic details on the onboarding page. Production collects the rest (location, logo, address, pincode, links) on a call and enters it in the order drawer.
 
 Staff mostly work on laptops/desktops; phones must still work.
 

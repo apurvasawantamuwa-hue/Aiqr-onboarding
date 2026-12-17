@@ -159,10 +159,6 @@ async function orderPanel(id) {
       try { await rpc('admin_move', { p_order: id, p_to: to.value, p_note: note.value }); toast('Moved'); refreshList(); orderPanel(id); } catch (e) { toast(e.message, true); }
     } }),
     el('button', { type: 'button', className: 'btn', textContent: 'Quotation / invoice', onclick: () => invoice(o) }));
-  if (o.setup_token) {
-    const link = new URL('setup.html?t=' + o.setup_token, location.href).href;
-    box.append(el('div', null, 'Owner setup link: ', el('button', { type: 'button', className: 'btn small', textContent: 'Copy', onclick: () => navigator.clipboard.writeText(link).then(() => toast('Copied')) })));
-  }
   drawer.insertBefore(box, drawer.children[1]);
 }
 

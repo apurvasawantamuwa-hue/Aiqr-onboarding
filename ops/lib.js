@@ -2,7 +2,9 @@
 export const STEP_LABEL = { lead: 'New lead', requirements: 'Requirements', deployment: 'Deployment', print: 'Print queue', dispatch: 'Dispatch', live: 'Live', closed: 'Closed', cancelled: 'Cancelled' };
 export const PACKAGE_LABEL = { basic: 'Basic ₹5,000', startup: 'Startup ₹10,000', enterprise: 'Enterprise ₹25,000' };
 const FIXED_LABELS = {
-  name: 'Owner name', business_name: 'Business name', location: 'Location', logo: 'Logo', delivery_address: 'Delivery address',
+  name: 'Owner name', business_name: 'Business name', location: 'Location (Google Maps link)', logo: 'Logo', delivery_address: 'Delivery address',
+  social_links: 'Social media links', youtube: 'YouTube link', google_reviews: 'Google reviews link', website: 'Website',
+  catalogue: 'Catalogue', menu: 'Menu card', banner: 'Banner image',
   pincode: 'Pincode', qr: 'QR file', stand_photo: 'Stand photo', tracking_no: 'Courier and tracking number',
   store_created: 'Store page created', content_added: 'Logo, links and catalogue added', rewards_set: 'Rewards set',
   requirements_applied: 'Production requirements applied', qr_tested: 'QR test scan done',

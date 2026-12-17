@@ -3,6 +3,7 @@ import { client, el, rpc, toast, fileUrl, uploadFile, requirementLabels, labelFo
 
 const SETUP_KEYS = ['name', 'business_name', 'location', 'logo', 'delivery_address', 'pincode', 'social_links', 'youtube', 'google_reviews', 'website', 'catalogue', 'menu', 'banner'];
 const FILE_KEYS = ['logo', 'catalogue', 'menu', 'banner'];
+const REQUIRED = ['name', 'business_name', 'location', 'logo', 'delivery_address', 'pincode']; // the step gate in 0002_rules.sql
 const CHECKS = ['store_created', 'content_added', 'rewards_set', 'requirements_applied', 'qr_tested'];
 let drawer;
 
@@ -19,7 +20,7 @@ export async function openDetail(id, me, onChange) {
   closeDetail();
   const sb = await client();
   const [{ data: o }, { data: setup }, { data: files }, { data: hist }] = await Promise.all([
-    // phone, setup token and payment are not readable by teams; phone comes from order_phone() below
+    // phone and payment are not readable by teams; phone comes from order_phone() below
     sb.from('orders').select('id, order_no, shop, owner_name, city, lang, plan_choice, package, is_trial, step, source, claimed_by, step_entered_at, payment_status, live_at, courier, tracking_no, store_link').eq('id', id).maybeSingle(),
     sb.from('order_setup').select('data').eq('order_id', id).maybeSingle(),
     sb.from('order_files').select('kind, path, at').eq('order_id', id).order('at'),
@@ -39,20 +40,44 @@ export async function openDetail(id, me, onChange) {
   drawer.append(head);
   if (!o.claimed_by && me.role !== 'admin') drawer.append(el('button', { type: 'button', className: 'btn', textContent: 'Claim this order', onclick: () => act(() => rpc('claim_order', { p_order: id }), 'Claimed') }));
 
-  // owner details
+  // owner details: the website asks only for basics, so the team fills the rest here (on a call with the owner)
+  const canAct = me.role === 'admin' || (me.role === 'production' && ['requirements', 'print'].includes(o.step)) || me.role === o.step;
+  const editable = canAct && ['requirements', 'deployment'].includes(o.step);
+  const saveSetup = (k, v) => act(async () => {
+    const { error } = await sb.from('order_setup').update({ data: { ...data, [k]: v } }).eq('order_id', id);
+    if (error) throw new Error(error.message);
+  }, labelFor(k) + ' saved');
   const kv = el('dl', { className: 'kv' });
   for (const k of SETUP_KEYS) {
     const v = data[k];
+    if (editable) {
+      let input;
+      if (FILE_KEYS.includes(k)) {
+        input = el('input', { type: 'file', accept: 'image/*,.pdf' });
+        input.onchange = () => input.files[0] && act(async () => {
+          const path = await uploadFile(id, k, input.files[0]);
+          const { error } = await sb.from('order_setup').update({ data: { ...data, [k]: path } }).eq('order_id', id);
+          if (error) throw new Error(error.message);
+        }, labelFor(k) + ' uploaded');
+      } else {
+        input = el('input', { type: 'text', value: v || '', maxLength: 2000 });
+        input.onchange = () => saveSetup(k, input.value.trim());
+      }
+      input.setAttribute('aria-label', labelFor(k));
+      kv.append(el('dt', { textContent: labelFor(k) + (REQUIRED.includes(k) ? '' : ' (optional)') }),
+        el('dd', null, input, FILE_KEYS.includes(k) && v ? await linkTo(v, 'Open current') : null));
+      continue;
+    }
     if (!v) continue;
     kv.append(el('dt', { textContent: labelFor(k) }), el('dd', null, FILE_KEYS.includes(k) ? await linkTo(v, 'Open file') : v,
       (k === 'delivery_address' || k === 'pincode') && o.step === 'dispatch' ? copyBtn(v) : null));
   }
   if (me.role === 'dispatch' || me.role === 'admin') o.phone = await rpc('order_phone', { p_order: id });
   if (o.phone) kv.append(el('dt', { textContent: 'Phone' }), el('dd', null, o.phone, copyBtn(o.phone)));
-  drawer.append(el('h3', { textContent: 'Owner details' }), kv.children.length ? kv : el('p', { className: 'muted', textContent: 'The owner has not filled his setup link yet.' }));
+  drawer.append(el('h3', { textContent: 'Owner details' }), kv.children.length ? kv : el('p', { className: 'muted', textContent: 'Not filled in yet. Production adds these on a call with the owner.' }));
 
   const panel = { requirements: requirementsPanel, deployment: deploymentPanel, print: printPanel, dispatch: dispatchPanel }[o.step];
-  if (panel && (me.role === 'admin' || (me.role === 'production' && ['requirements', 'print'].includes(o.step)) || me.role === o.step)) {
+  if (panel && canAct) {
     drawer.append(...await panel({ o, id, sb, labels, files: files || [], act }));
   }
 
