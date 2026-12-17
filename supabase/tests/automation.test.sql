@@ -1,7 +1,8 @@
 begin;
 set local search_path = aiqr, public, extensions;
-insert into auth.users (id, email, aud, role) values ('00000000-0000-0000-0000-0000000000b1', 'prod@test.local', 'authenticated', 'authenticated');
-insert into staff (user_id, name, role) values ('00000000-0000-0000-0000-0000000000b1', 'Prod', 'production');
+-- since 0010 Dispatch owns print, so Dispatch advances it
+insert into auth.users (id, email, aud, role) values ('00000000-0000-0000-0000-0000000000d1', 'disp@test.local', 'authenticated', 'authenticated');
+insert into staff (user_id, name, role) values ('00000000-0000-0000-0000-0000000000d1', 'Disp', 'dispatch');
 
 -- with WhatsApp off, a step change still works and its message is skipped
 update settings set switches = switches || '{"whatsapp":false}', commission_pct = '{"partner":0,"printshop":0,"sales":10}';
@@ -13,7 +14,7 @@ insert into order_files (order_id, kind, path) values ('44444444-0000-0000-0000-
 do $$ begin
   if (select status from outbox where order_id = '44444444-0000-0000-0000-000000000001' and kind = 'new_lead') <> 'skipped' then raise exception 'FAIL: AI call not skipped while off'; end if;
 end $$;
-select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b1","role":"authenticated"}', true);
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000d1","role":"authenticated"}', true);
 set local role authenticated;
 do $$ begin
   if advance_order('44444444-0000-0000-0000-000000000001') <> 'dispatch' then raise exception 'FAIL: advance with WhatsApp off'; end if;

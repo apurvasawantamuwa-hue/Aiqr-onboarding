@@ -55,7 +55,9 @@ export function validateLead(body) {
   const phone = cleanPhone(body.phone);
   if (!phone) return { ok: false, error: 'phone must be a 10-digit Indian mobile' };
   if (!CHOICES.includes(body.choice)) return { ok: false, error: 'unknown plan choice' };
-  const sv = body.choice === 'basic' ? validateSetup(body.setup, phone) : {};
+  // Basic must send its details; a trial may (then it can start straight away), else it waits as a lead.
+  const needsSetup = body.choice === 'basic' || (body.choice === 'trial' && body.setup != null);
+  const sv = needsSetup ? validateSetup(body.setup, phone) : {};
   if (sv.error) return { ok: false, error: sv.error };
   return {
     ok: true,

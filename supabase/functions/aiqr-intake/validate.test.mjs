@@ -68,3 +68,19 @@ test('other plans ignore setup details', () => {
   assert.strictEqual(r.ok, true);
   assert.strictEqual(r.lead.setup, undefined);
 });
+
+test('trial setup is validated like basic', () => {
+  const r = validateLead({ ...lead, choice: 'trial', setup });
+  assert.strictEqual(r.ok, true);
+  assert.strictEqual(r.lead.setup.pincode, '411001');
+  assert.strictEqual(r.lead.phone, '9876543210');
+  const bad = validateLead({ ...lead, choice: 'trial', setup: { ...setup, pincode: '12' } });
+  assert.strictEqual(bad.ok, false);
+  assert.strictEqual(bad.error, 'pincode must be 6 digits');
+});
+
+test('a trial without setup details is still taken, as a lead', () => {
+  const r = validateLead({ ...lead, choice: 'trial' });
+  assert.strictEqual(r.ok, true);
+  assert.strictEqual(r.lead.setup, undefined);
+});

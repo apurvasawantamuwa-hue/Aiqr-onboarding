@@ -51,6 +51,12 @@ Deno.serve(async (req) => {
   if ((count ?? 0) >= 5) return reply(req, 429, { ok: false, error: 'too many submissions' });
   await db.from('intake_log').insert({ phone: l.phone, ip_hash: ipHash });
 
+  // one free trial per phone number, ever
+  if (l.choice === 'trial') {
+    const { data: used } = await db.from('orders').select('id').eq('phone', l.phone).eq('trial_used', true).limit(1).maybeSingle();
+    if (used) return reply(req, 409, { ok: false, error: 'trial_used' });
+  }
+
   // repeat signup within 30 days: update while still a lead, note it while in progress, new order after cancel/close
   const monthAgo = new Date(Date.now() - 30 * 86400e3).toISOString();
   const { data: existing } = await db.from('orders').select('id, step').eq('phone', l.phone).gte('created_at', monthAgo)
@@ -71,13 +77,23 @@ Deno.serve(async (req) => {
   }
   if (error) return reply(req, 500, { ok: false, error: 'save failed' });
 
-  // Basic: the website collected everything, so the order goes straight to Deployment.
-  // The token lets the page upload the logo and banner for this order only.
-  if (l.choice === 'basic' && l.setup && orderId) {
+  // Basic, and a free trial when trials are switched on: the website collected everything,
+  // so the order goes straight to Deployment. The token lets the page upload the logo and banner for this order only.
+  const trial = l.choice === 'trial';
+  if ((l.choice === 'basic' || trial) && l.setup && orderId) {
     const s = l.setup;
     const social = [s.instagram && 'Instagram: ' + s.instagram, 'WhatsApp: ' + s.whatsapp].filter(Boolean).join(' · ');
     const setup = { name: s.name, location: s.location, delivery_address: s.address, pincode: s.pincode, social_links: social, ...(s.website ? { website: s.website } : {}) };
-    const { data: token, error: e2 } = await db.rpc('start_basic', { p_order: orderId, p_setup: setup });
+    if (trial) {
+      const { data: st } = await db.from('settings').select('trial_production').eq('id', 1).single();
+      if (!st?.trial_production) {
+        // trials are off: it waits as a lead for Production, with the details kept
+        await db.from('order_setup').upsert({ order_id: orderId, data: { ...setup, business_name: l.shop } });
+        return reply(req, 200, { ok: true });
+      }
+    }
+    const { data: token, error: e2 } = await db.rpc('start_basic', { p_order: orderId, p_setup: setup, p_trial: trial });
+    if (e2?.message?.includes('trial already used')) return reply(req, 409, { ok: false, error: 'trial_used' }); // a racing second signup
     if (e2) return reply(req, 500, { ok: false, error: 'save failed' });
     return reply(req, 200, { ok: true, uploadToken: token });
   }
