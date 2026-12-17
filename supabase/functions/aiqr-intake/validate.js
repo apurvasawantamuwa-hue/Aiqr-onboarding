@@ -20,6 +20,34 @@ export function toSource(src) {
 const text = (v, max) => String(v ?? '').trim().replace(/\s+/g, ' ').slice(0, max);
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : null);
 
+// Accepts a link with or without https://; only http(s) so nothing else ends up on a QR page.
+export function cleanUrl(raw) {
+  let v = String(raw ?? '').trim();
+  if (!v) return '';
+  if (!/^https?:\/\//i.test(v)) v = 'https://' + v;
+  try {
+    const u = new URL(v);
+    if (!/^https?:$/.test(u.protocol) || !u.hostname.includes('.') || v.length > 300) return null;
+    return u.href.replace(/\/$/, '');
+  } catch { return null; }
+}
+
+// Basic goes straight to Deployment, so the website collects what the stand needs.
+function validateSetup(s, phone) {
+  if (!s || typeof s !== 'object') return { error: 'setup details are required for Basic' };
+  const name = text(s.name, 80), address = text(s.address, 300), pincode = String(s.pincode ?? '').trim();
+  if (name.length < 2) return { error: 'owner name is required' };
+  if (address.length < 10) return { error: 'delivery address is required' };
+  if (!/^[1-9]\d{5}$/.test(pincode)) return { error: 'pincode must be 6 digits' };
+  const location = cleanUrl(s.location);
+  if (!location) return { error: 'shop location must be a Google Maps link' };
+  const instagram = cleanUrl(s.instagram), website = cleanUrl(s.website);
+  if (instagram === null || website === null) return { error: 'links must be web addresses' };
+  const whatsapp = String(s.whatsapp ?? '').trim() ? cleanPhone(s.whatsapp) : phone;
+  if (!whatsapp) return { error: 'WhatsApp must be a 10-digit Indian mobile' };
+  return { setup: { name, address, pincode, location, instagram, website, whatsapp } };
+}
+
 export function validateLead(body) {
   if (!body || typeof body !== 'object') return { ok: false, error: 'bad body' };
   const shop = text(body.shop, 100);
@@ -27,6 +55,8 @@ export function validateLead(body) {
   const phone = cleanPhone(body.phone);
   if (!phone) return { ok: false, error: 'phone must be a 10-digit Indian mobile' };
   if (!CHOICES.includes(body.choice)) return { ok: false, error: 'unknown plan choice' };
+  const sv = body.choice === 'basic' ? validateSetup(body.setup, phone) : {};
+  if (sv.error) return { ok: false, error: sv.error };
   return {
     ok: true,
     lead: {
@@ -36,6 +66,7 @@ export function validateLead(body) {
       choice: body.choice,
       plan: PLANS.includes(body.plan) ? body.plan : 'basic',
       source: toSource(body.src),
+      setup: sv.setup,
       roi: { walkIns: num(body.walkIns), bill: num(body.bill), saved: num(body.saved), multiple: num(body.multiple), plan: PLANS.includes(body.plan) ? body.plan : 'basic' },
     },
   };

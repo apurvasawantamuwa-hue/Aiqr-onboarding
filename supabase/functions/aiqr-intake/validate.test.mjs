@@ -43,3 +43,28 @@ test('repeatAction: update a lead, note an order in progress, start fresh after 
   assert.strictEqual(repeatAction('closed'), 'insert');
   assert.strictEqual(repeatAction(undefined), 'insert');
 });
+
+const setup = { name: 'Ramesh Soni', location: 'https://maps.app.goo.gl/abc123', address: '12 MG Road, Camp', pincode: '411001',
+  instagram: 'https://instagram.com/swarna', website: 'swarna.in', whatsapp: '' };
+test('Basic needs setup details and keeps them cleaned', () => {
+  const r = validateLead({ ...lead, choice: 'basic', setup });
+  assert.strictEqual(r.ok, true);
+  assert.strictEqual(r.lead.setup.pincode, '411001');
+  assert.strictEqual(r.lead.setup.whatsapp, '9876543210'); // defaults to the phone already given
+  assert.strictEqual(r.lead.setup.website, 'https://swarna.in');
+  assert.strictEqual(validateLead({ ...lead, choice: 'basic' }).ok, false);
+});
+test('Basic setup rejects bad pincode, location and links', () => {
+  assert.strictEqual(validateLead({ ...lead, choice: 'basic', setup: { ...setup, pincode: '41100' } }).ok, false);
+  assert.strictEqual(validateLead({ ...lead, choice: 'basic', setup: { ...setup, location: '' } }).ok, false);
+  assert.strictEqual(validateLead({ ...lead, choice: 'basic', setup: { ...setup, location: 'javascript:alert(1)' } }).ok, false);
+  assert.strictEqual(validateLead({ ...lead, choice: 'basic', setup: { ...setup, instagram: 'not a link' } }).ok, false);
+  assert.strictEqual(validateLead({ ...lead, choice: 'basic', setup: { ...setup, name: 'x' } }).ok, false);
+  assert.strictEqual(validateLead({ ...lead, choice: 'basic', setup: { ...setup, address: 'short' } }).ok, false);
+  assert.strictEqual(validateLead({ ...lead, choice: 'basic', setup: { ...setup, whatsapp: '123' } }).ok, false);
+});
+test('other plans ignore setup details', () => {
+  const r = validateLead({ ...lead, choice: 'startup', setup });
+  assert.strictEqual(r.ok, true);
+  assert.strictEqual(r.lead.setup, undefined);
+});

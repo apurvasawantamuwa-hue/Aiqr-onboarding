@@ -57,14 +57,29 @@ Deno.serve(async (req) => {
     .order('created_at', { ascending: false }).limit(1).maybeSingle();
 
   const fields = { shop: l.shop, city: l.city, lang: l.lang, plan_choice: l.choice, roi: l.roi };
-  let error;
+  let error, orderId: string | undefined;
   const action = repeatAction(existing?.step);
   if (action === 'update') {
     ({ error } = await db.from('orders').update(fields).eq('id', existing.id));
+    orderId = existing.id;
   } else if (action === 'note') {
     ({ error } = await db.from('order_history').insert({ order_id: existing.id, from_step: existing.step, to_step: existing.step, note: 'repeat signup' }));
   } else {
-    ({ error } = await db.from('orders').insert({ ...fields, phone: l.phone, source: l.source }));
+    let row;
+    ({ data: row, error } = await db.from('orders').insert({ ...fields, phone: l.phone, source: l.source }).select('id').single());
+    orderId = row?.id;
   }
-  return error ? reply(req, 500, { ok: false, error: 'save failed' }) : reply(req, 200, { ok: true });
+  if (error) return reply(req, 500, { ok: false, error: 'save failed' });
+
+  // Basic: the website collected everything, so the order goes straight to Deployment.
+  // The token lets the page upload the logo and banner for this order only.
+  if (l.choice === 'basic' && l.setup && orderId) {
+    const s = l.setup;
+    const social = [s.instagram && 'Instagram: ' + s.instagram, 'WhatsApp: ' + s.whatsapp].filter(Boolean).join(' · ');
+    const setup = { name: s.name, location: s.location, delivery_address: s.address, pincode: s.pincode, social_links: social, ...(s.website ? { website: s.website } : {}) };
+    const { data: token, error: e2 } = await db.rpc('start_basic', { p_order: orderId, p_setup: setup });
+    if (e2) return reply(req, 500, { ok: false, error: 'save failed' });
+    return reply(req, 200, { ok: true, uploadToken: token });
+  }
+  return reply(req, 200, { ok: true });
 });

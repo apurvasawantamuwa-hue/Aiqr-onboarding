@@ -3,10 +3,10 @@ import assert from 'node:assert';
 import { columnsFor, waitedLabel, sortCards, friendlyError, homeFor } from './lib.js';
 
 test('columnsFor gives each role its own steps', () => {
-  assert.deepStrictEqual(columnsFor('production'), ['requirements', 'print']);
+  assert.deepStrictEqual(columnsFor('production'), ['lead', 'requirements']);
   assert.deepStrictEqual(columnsFor('deployment'), ['deployment']);
-  assert.deepStrictEqual(columnsFor('dispatch'), ['dispatch']);
-  assert.deepStrictEqual(columnsFor('admin'), ['requirements', 'deployment', 'print', 'dispatch', 'live']);
+  assert.deepStrictEqual(columnsFor('dispatch'), ['print', 'dispatch']);
+  assert.deepStrictEqual(columnsFor('admin'), ['lead', 'requirements', 'deployment', 'print', 'dispatch', 'live']);
   assert.deepStrictEqual(columnsFor('onboarding'), []);
 });
 test('waitedLabel', () => {

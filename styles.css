@@ -204,11 +204,14 @@ button.row { border: 2px solid var(--gold); }
 .cta.ghost { background: transparent; color: var(--gold-2); border: 1.5px solid var(--rule); }
 .cta.ghost::after { display: none; }
 .cta:active { transform: scale(.98); }
-input[type="text"], input[type="tel"] { height: 52px; width: 100%; font: inherit; font-size: 18px; border: 1.5px solid var(--rule); border-radius: 14px;
+input[type="text"], input[type="tel"], input[type="url"] { height: 52px; width: 100%; font: inherit; font-size: 18px; border: 1.5px solid var(--rule); border-radius: 14px;
   padding: 0 14px; background: rgba(255, 255, 255, .06); color: var(--ink); }
 input::placeholder { color: #9d8f76; }
 input:focus-visible, button:focus-visible, a:focus-visible, summary:focus-visible { outline: 3px solid var(--gold-2); outline-offset: 2px; }
 label.lbl { font-size: 14px; font-weight: 700; color: var(--muted); }
+input[type="file"] { width: 100%; font: inherit; font-size: 15px; color: var(--muted); padding: 10px; border: 1.5px dashed var(--rule); border-radius: 14px; background: rgba(255, 255, 255, .04); }
+input[type="file"]::file-selector-button { font: inherit; font-weight: 700; margin-right: 12px; padding: 8px 14px; border: 0; border-radius: 10px; background: var(--gold-2); color: #1a120a; cursor: pointer; }
+.setuph { margin: 14px 0 0; font-size: 18px; color: var(--ink); }
 .error { color: #ffb4a8; font-size: 14px; margin: -4px 0 0; min-height: 18px; }
 .hint { color: var(--muted); font-size: 14px; margin: 0; text-align: center; }
 #skip { align-self: flex-end; color: var(--muted); font-size: 14px; padding: 10px 4px 2px; min-height: 44px; display: inline-flex; align-items: center; }

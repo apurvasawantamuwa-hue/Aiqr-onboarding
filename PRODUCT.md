@@ -8,10 +8,10 @@ web
 
 ## Users
 
-- **Production team** (laptop at a desk): take custom requirements for Startup (₹10,000) and Enterprise (₹25,000) packages, then print every stand.
+- **Production team** (laptop at a desk): confirm Startup (₹10,000) and Enterprise (₹25,000) leads once payment or the trial is agreed, take their requirements, then send them to Deployment. Basic (₹5,000) skips Production: the website collects its details and it goes straight to Deployment.
 - **Deployment team** (laptop): "map" each AIQR: create the store page, add logo/links/catalogue, set rewards, make and test the QR.
-- **Dispatch team** (laptop): ship the printed stand, save courier and tracking, mark delivered.
-- **Admin (the founder, "sir")**: confirms paid orders, moves or cancels orders, sees everything. First thing each morning: the pipeline and what is stuck (overdue steps, who holds them, new leads to confirm).
+- **Dispatch team** (laptop): print the QR and make the stand, ship it, save courier and tracking, mark delivered.
+- **Admin (the founder, "sir")**: sees everything, can step in on any order (move or cancel), but no longer confirms leads. First thing each morning: the pipeline and what is stuck (overdue steps, who holds them, new leads to confirm).
 - **Onboarding team**: read-only insights (signups, trial requests, where visitors drop off on the onboarding page). They do not call or close.
 - **Shop owner**: gives only basic details on the onboarding page. Production collects the rest (location, logo, address, pincode, links) on a call and enters it in the order drawer.
 

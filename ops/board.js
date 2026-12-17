@@ -26,10 +26,11 @@ function card(c) {
   return el('button', { type: 'button', className: 'card' + (c.overdue ? ' overdue' : ''), onclick: () => openDetail(c.id, me, load) },
     el('div', { className: 'row1' }, el('span', { className: 'shop', textContent: c.shop }), el('span', { className: 'no', textContent: c.order_no })),
     el('div', { className: 'row2' },
-      el('span', { className: 'tag plain', textContent: PACKAGE_LABEL[c.package] || '' }),
+      el('span', { className: 'tag plain', textContent: PACKAGE_LABEL[c.package || c.plan_choice] || 'Free trial' }),
       c.is_trial ? el('span', { className: 'tag green', textContent: 'Trial' }) : null,
       c.overdue ? el('span', { className: 'tag red', textContent: 'Overdue' }) : null,
-      c.missing_count ? el('span', { className: 'tag amber', textContent: c.missing_count + ' to do' }) : el('span', { className: 'tag green', textContent: 'Ready' }),
+      c.step === 'lead' ? el('span', { className: 'tag amber', textContent: c.plan_choice === 'trial' ? 'Trial to confirm' : 'Payment to confirm' })
+        : c.missing_count ? el('span', { className: 'tag amber', textContent: c.missing_count + ' to do' }) : el('span', { className: 'tag green', textContent: 'Ready' }),
       c.city ? el('span', { textContent: c.city }) : null),
     el('div', { className: 'foot' }, avatar(c.claimer_name), el('span', { textContent: c.claimer_name || 'Unclaimed' }),
       el('span', { className: 'wait', textContent: waitedLabel(Number(c.waited_hours)) })));

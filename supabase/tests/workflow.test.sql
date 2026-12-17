@@ -34,8 +34,10 @@ do $$ begin
   if route_for('startup') <> array['requirements','deployment','print','dispatch','live'] then raise exception 'FAIL: startup route'; end if;
 end $$;
 
--- admin confirms
-select pg_temp.act('00000000-0000-0000-0000-0000000000a1');
+-- deployment cannot confirm; production confirms Startup and Enterprise
+select pg_temp.act('00000000-0000-0000-0000-0000000000c1');
+select pg_temp.raises($q$select confirm_order('11111111-0000-0000-0000-000000000001', 10000, 'UPI123', false)$q$, 'not your step');
+select pg_temp.act('00000000-0000-0000-0000-0000000000b1');
 do $$ begin
   if confirm_order('11111111-0000-0000-0000-000000000001', 10000, 'UPI123', false) <> 'requirements' then raise exception 'FAIL: confirm step'; end if;
 end $$;
@@ -73,11 +75,14 @@ do $$ begin
   if advance_order('11111111-0000-0000-0000-000000000001') <> 'print' then raise exception 'FAIL: to print'; end if;
 end $$;
 
--- no double move
+-- dispatch owns print now; production no longer can move it
 select pg_temp.act('00000000-0000-0000-0000-0000000000b1');
+select pg_temp.raises($q$select advance_order('11111111-0000-0000-0000-000000000001')$q$, 'not your step');
+select pg_temp.act('00000000-0000-0000-0000-0000000000d1');
 do $$ begin
   if advance_order('11111111-0000-0000-0000-000000000001') <> 'dispatch' then raise exception 'FAIL: to dispatch'; end if;
 end $$;
+select pg_temp.act('00000000-0000-0000-0000-0000000000b1');
 select pg_temp.raises($q$select advance_order('11111111-0000-0000-0000-000000000001')$q$, 'not your step');
 reset role;
 
@@ -90,6 +95,22 @@ end $$;
 select pg_temp.act('00000000-0000-0000-0000-0000000000a1');
 select pg_temp.raises($q$select admin_move('11111111-0000-0000-0000-000000000001', 'print', '')$q$, 'a note is required');
 reset role;
+
+-- Basic from the website: start_basic (service role only) puts it straight into Deployment with its details
+insert into orders (id, shop, phone, plan_choice, roi) values ('11111111-0000-0000-0000-000000000003', 'Basic Shop', '9876543212', 'basic', '{"plan":"basic"}');
+select pg_temp.act('00000000-0000-0000-0000-0000000000a1');
+select pg_temp.raises($q$select start_basic('11111111-0000-0000-0000-000000000003', '{}')$q$, 'permission denied');
+reset role;
+do $$ begin
+  if char_length(start_basic('11111111-0000-0000-0000-000000000003', '{"name":"Ramesh","location":"https://maps.app.goo.gl/x","delivery_address":"12 MG Road","pincode":"411001"}')) <> 43 then raise exception 'FAIL: basic token'; end if;
+  if (select step from orders where id = '11111111-0000-0000-0000-000000000003') <> 'deployment' then raise exception 'FAIL: basic step'; end if;
+  if (select package from orders where id = '11111111-0000-0000-0000-000000000003') <> 'basic' then raise exception 'FAIL: basic package'; end if;
+  if (select data ->> 'business_name' from order_setup where order_id = '11111111-0000-0000-0000-000000000003') <> 'Basic Shop' then raise exception 'FAIL: basic setup'; end if;
+  if (select missing_items('11111111-0000-0000-0000-000000000003')) @> array['location'] then raise exception 'FAIL: location still missing'; end if;
+  if not (select missing_items('11111111-0000-0000-0000-000000000003')) @> array['logo'] then raise exception 'FAIL: logo should be missing'; end if;
+  if not exists (select 1 from outbox where order_id = '11111111-0000-0000-0000-000000000003' and kind = 'welcome') then raise exception 'FAIL: basic welcome'; end if;
+end $$;
+select pg_temp.raises($q$select start_basic('11111111-0000-0000-0000-000000000003', '{}')$q$, 'not a lead');
 
 select 'workflow tests passed' as result;
 rollback;

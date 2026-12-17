@@ -1,5 +1,5 @@
 // The order panel used by the team boards and the admin view.
-import { client, el, rpc, toast, fileUrl, uploadFile, requirementLabels, labelFor, PACKAGE_LABEL, STEP_LABEL } from './lib.js';
+import { client, el, rpc, toast, fileUrl, uploadFile, requirementLabels, labelFor, columnsFor, PACKAGE_LABEL, STEP_LABEL, PRICE } from './lib.js';
 
 const SETUP_KEYS = ['name', 'business_name', 'location', 'logo', 'delivery_address', 'pincode', 'social_links', 'youtube', 'google_reviews', 'website', 'catalogue', 'menu', 'banner'];
 const FILE_KEYS = ['logo', 'catalogue', 'menu', 'banner'];
@@ -41,7 +41,7 @@ export async function openDetail(id, me, onChange) {
   if (!o.claimed_by && me.role !== 'admin') drawer.append(el('button', { type: 'button', className: 'btn', textContent: 'Claim this order', onclick: () => act(() => rpc('claim_order', { p_order: id }), 'Claimed') }));
 
   // owner details: the website asks only for basics, so the team fills the rest here (on a call with the owner)
-  const canAct = me.role === 'admin' || (me.role === 'production' && ['requirements', 'print'].includes(o.step)) || me.role === o.step;
+  const canAct = columnsFor(me.role).includes(o.step);
   const editable = canAct && ['requirements', 'deployment'].includes(o.step);
   const saveSetup = (k, v) => act(async () => {
     const { error } = await sb.from('order_setup').update({ data: { ...data, [k]: v } }).eq('order_id', id);
@@ -72,11 +72,11 @@ export async function openDetail(id, me, onChange) {
     kv.append(el('dt', { textContent: labelFor(k) }), el('dd', null, FILE_KEYS.includes(k) ? await linkTo(v, 'Open file') : v,
       (k === 'delivery_address' || k === 'pincode') && o.step === 'dispatch' ? copyBtn(v) : null));
   }
-  if (me.role === 'dispatch' || me.role === 'admin') o.phone = await rpc('order_phone', { p_order: id });
+  if (canAct) o.phone = await rpc('order_phone', { p_order: id });
   if (o.phone) kv.append(el('dt', { textContent: 'Phone' }), el('dd', null, o.phone, copyBtn(o.phone)));
   drawer.append(el('h3', { textContent: 'Owner details' }), kv.children.length ? kv : el('p', { className: 'muted', textContent: 'Not filled in yet. Production adds these on a call with the owner.' }));
 
-  const panel = { requirements: requirementsPanel, deployment: deploymentPanel, print: printPanel, dispatch: dispatchPanel }[o.step];
+  const panel = { lead: leadPanel, requirements: requirementsPanel, deployment: deploymentPanel, print: printPanel, dispatch: dispatchPanel }[o.step];
   if (panel && canAct) {
     drawer.append(...await panel({ o, id, sb, labels, files: files || [], act }));
   }
@@ -87,6 +87,21 @@ export async function openDetail(id, me, onChange) {
   drawer.append(el('h3', { textContent: 'History' }), el('ul', { className: 'hist' }, ...(hist || []).map((h) =>
     el('li', { textContent: `${new Date(h.at).toLocaleString('en-IN')} · ${h.from_step || ''} → ${h.to_step}${h.note ? ' · ' + h.note : ''}` }))));
   document.body.append(drawer);
+}
+
+// Startup and Enterprise: Production confirms payment (or the free trial) here; the order then goes to Requirements.
+async function leadPanel({ o, id, act }) {
+  const amt = el('input', { type: 'number', min: 0, value: PRICE[o.plan_choice] || '', placeholder: 'Amount paid (0 for trial)' });
+  const ref = el('input', { type: 'text', placeholder: 'UPI or bank reference' });
+  const trial = el('input', { type: 'checkbox', checked: o.plan_choice === 'trial' });
+  amt.setAttribute('aria-label', 'Amount paid'); ref.setAttribute('aria-label', 'Payment reference');
+  return [el('h3', { textContent: 'Confirm the order' }),
+    el('p', { className: 'muted', style: 'margin:0', textContent: `Chose ${o.plan_choice === 'trial' ? 'the free trial' : PACKAGE_LABEL[o.plan_choice] || o.plan_choice}. Confirm once payment or the trial is agreed on the call.` }),
+    el('div', { style: 'display:grid;gap:10px' }, amt, ref, el('label', { className: 'check' }, trial, 'Confirm as a free trial'),
+      el('button', { type: 'button', className: 'btn primary', textContent: 'Confirm order', onclick: () => act(async () => {
+        const step = await rpc('confirm_order', { p_order: id, p_amount: Number(amt.value) || 0, p_ref: ref.value, p_trial: trial.checked });
+        toast('Confirmed — now in ' + (STEP_LABEL[step] || step));
+      }) }))];
 }
 
 async function requirementsPanel({ o, id, sb, labels, act }) {

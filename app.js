@@ -96,18 +96,36 @@
     if (!CONFIG.saveUrl) return false;
     try { // sent only when the intake endpoint confirms the save
       const res = await fetch(CONFIG.saveUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ src: SOURCE, ...record }) });
-      return res.ok && (await res.json()).ok === true;
+      if (!res.ok) return false;
+      const r = await res.json();
+      return r.ok === true ? r : false;
     } catch { return false; }
   }
-  async function saveLead() { // true only if it was sent
-    const lead = { ...L.buildLead({ ...state, category: 'jewellery', walkIns: state.A, plan: (state.roi && state.roi.plan) || 'startup', src: SOURCE }), bill: state.B, saved: state.roi && state.roi.saved, multiple: state.roi && state.roi.multiple };
-    if (await send({ type: 'lead', ...lead })) { pixel('Lead'); return true; }
+  // Basic only: logo and banner go up after the order exists, using the token intake returned.
+  async function uploadFile(token, kind, file) {
+    try {
+      const res = await fetch(CONFIG.uploadUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, kind, filename: file.name, size: file.size }) });
+      const r = await res.json();
+      if (!r.ok) return false;
+      return (await fetch(r.uploadUrl, { method: 'PUT', headers: { 'content-type': r.contentType }, body: file })).ok;
+    } catch { return false; }
+  }
+  async function saveLead(files) { // { sent, uploaded }: sent only if the intake endpoint confirmed the save
+    const lead = { ...L.buildLead({ ...state, category: 'jewellery', walkIns: state.A, plan: (state.roi && state.roi.plan) || 'startup', src: SOURCE }), bill: state.B, saved: state.roi && state.roi.saved, multiple: state.roi && state.roi.multiple,
+      ...(state.choice === 'basic' ? { setup: state.setup } : {}) };
+    const r = await send({ type: 'lead', ...lead });
+    if (r) {
+      pixel('Lead');
+      let uploaded = true;
+      if (r.uploadToken && files) for (const [kind, f] of Object.entries(files)) if (f && !(await uploadFile(r.uploadToken, kind, f))) uploaded = false;
+      return { sent: true, uploaded };
+    }
     try { L.queueLead(localStorage, lead); } catch { /* storage blocked */ }
-    return false;
+    return { sent: false, uploaded: false };
   }
   async function resendPending() {
     let list; try { list = L.takePending(localStorage); } catch { return; }
-    for (const lead of list) if (!(await send({ type: 'lead', ...lead }))) L.queueLead(localStorage, lead);
+    for (const lead of list) if (!(await send({ type: 'lead', ...lead }))) L.queueLead(localStorage, lead); // files can't be queued; the team asks for them
   }
   const counted = new Set();
   function countScene(n) { if (!counted.has(n)) { counted.add(n); send({ type: 'scene', screen: n }); } }
@@ -440,24 +458,60 @@
       const cities = el('datalist', { id: 'cities' }, ...['Mumbai', 'Pune', 'Delhi', 'Jaipur', 'Surat', 'Ahmedabad', 'Lucknow', 'Indore', 'Nagpur', 'Kolkata'].map((c) => el('option', { value: c })));
       const ph = field('phone', T('phone'), { type: 'tel', inputMode: 'numeric', autocomplete: 'tel-national', placeholder: '98765 43210', value: state.phone });
       const btn = cta(plan ? T('goPay') : T('goTrial'), submit);
+      // Basic goes straight to our deployment team, so it asks for what the stand needs. Other plans: our team calls.
+      const basic = state.choice === 'basic';
+      const st = state.setup || {};
+      const owner = field('owner', T('name'), { type: 'text', autocomplete: 'name', maxLength: 80, value: st.name || '' });
+      const loc = field('loc', T('location'), { type: 'url', inputMode: 'url', placeholder: 'https://maps.app.goo.gl/…', maxLength: 300, value: st.location || '' });
+      const addr = field('addr', T('address'), { type: 'text', autocomplete: 'street-address', maxLength: 300, value: st.address || '' });
+      const pin = field('pin', T('pincode'), { type: 'text', inputMode: 'numeric', autocomplete: 'postal-code', maxLength: 6, value: st.pincode || '' });
+      const insta = field('insta', T('instagram'), { type: 'url', inputMode: 'url', placeholder: 'instagram.com/yourshop', maxLength: 300, value: st.instagram || '' });
+      const web = field('web', T('website'), { type: 'url', inputMode: 'url', placeholder: 'yourshop.in', maxLength: 300, value: st.website || '' });
+      const logo = field('logo', T('logo'), { type: 'file', accept: 'image/png,image/jpeg,image/webp,application/pdf' });
+      const banner = field('banner', T('banner'), { type: 'file', accept: 'image/png,image/jpeg,image/webp' });
+      const isLink = (v) => !v || /^(https?:\/\/)?[^\s.]+\.[^\s]{2,}$/i.test(v);
+      const okFile = (f) => !f || (f.size <= 10 * 1024 * 1024 && /^(image\/(png|jpeg|webp)|application\/pdf)$/.test(f.type));
+      function checkSetup() { // returns the first bad field, or null
+        const checks = [
+          [owner, owner.input.value.trim().length >= 2, 'nameErr'],
+          [loc, /^(https?:\/\/)?\S+\.\S+/.test(loc.input.value.trim()), 'locationErr'],
+          [addr, addr.input.value.trim().length >= 10, 'addressErr'],
+          [pin, /^[1-9]\d{5}$/.test(pin.input.value.trim()), 'pincodeErr'],
+          [insta, isLink(insta.input.value.trim()), 'linkErr'],
+          [web, isLink(web.input.value.trim()), 'linkErr'],
+          [logo, !!logo.input.files[0] && okFile(logo.input.files[0]), logo.input.files[0] ? 'fileErr' : 'logoErr'],
+          [banner, okFile(banner.input.files[0]), 'fileErr'],
+        ];
+        let bad = null;
+        for (const [f, ok, err] of checks) { f.error.textContent = ok ? '' : T(err); if (!ok && !bad) bad = f; }
+        return bad;
+      }
       async function submit() {
         const c = city.input.value.trim(), p = L.cleanPhone(ph.input.value);
         city.error.textContent = c.length >= 2 ? '' : T('cityErr');
         ph.error.textContent = p ? '' : T('phoneErr');
+        const badSetup = basic ? checkSetup() : null;
         if (c.length < 2) return city.input.focus();
         if (!p) return ph.input.focus();
+        if (badSetup) return badSetup.input.focus();
         state.city = c; state.phone = p;
+        if (basic) state.setup = { name: owner.input.value.trim(), location: loc.input.value.trim(), address: addr.input.value.trim(), pincode: pin.input.value.trim(),
+          instagram: insta.input.value.trim(), website: web.input.value.trim() };
         btn.disabled = true; btn.textContent = T('sending');
-        const sent = await saveLead();
-        done(sent, plan);
+        const r = await saveLead(basic ? { logo: logo.input.files[0], banner: banner.input.files[0] } : null);
+        done(r.sent, plan, basic && r.sent && !r.uploaded);
       }
       for (const f of [city, ph]) f.input.onkeydown = (e) => { if (e.key === 'Enter') submit(); };
+      const extra = basic ? [el('h3', { className: 'setuph', textContent: T('setupH') }), el('p', { className: 'hint', textContent: T('setupSub') }),
+        owner.label, owner.input, owner.error, loc.label, loc.input, el('p', { className: 'hint', textContent: T('locationHint') }), loc.error,
+        addr.label, addr.input, addr.error, pin.label, pin.input, pin.error, insta.label, insta.input, insta.error, web.label, web.input, web.error,
+        logo.label, logo.input, logo.error, banner.label, banner.input, banner.error] : [];
       setControls(summary, city.label, city.input, cities, city.error, ph.label, el('div', { className: 'phonefield' }, el('span', { textContent: '+91' }), ph.input), ph.error,
-        btn, el('p', { className: 'hint', textContent: T('consent') }));
+        ...extra, btn, el('p', { className: 'hint', textContent: T('consent') }));
     },
   };
 
-  function done(sent, plan) {
+  function done(sent, plan, uploadFailed) {
     burst();
     say('', fill(C().s11.doneH), '');
     const t = C().s11;
@@ -466,6 +520,7 @@
       if (CONFIG.paymentUrl) parts.push(el('a', { className: 'cta', href: CONFIG.paymentUrl + (CONFIG.paymentUrl.includes('?') ? '&' : '?') + 'plan=' + plan.id, textContent: t.goPay }));
       else parts.push(el('p', { className: 'hint', textContent: t.payLater }));
     }
+    if (uploadFailed) parts.push(el('p', { className: 'warn', textContent: t.uploadFail }));
     if (!sent) { // honest: the lead is only on this phone
       parts.push(el('p', { className: 'warn', textContent: t.notSent }));
       parts.push(el('a', { className: 'cta ghost', href: 'https://wa.me/' + CONFIG.helpWhatsApp + '?text=' + encodeURIComponent(t.waText), target: '_blank', rel: 'noopener', textContent: t.wa }));

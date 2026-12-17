@@ -1,5 +1,5 @@
 // Admin view: today, all orders (confirm, move, cancel, invoice), settings, users, partners.
-import { requireRole, client, el, rpc, toast, waitedLabel, avatar, mountShell, setActive, STEP_LABEL, PACKAGE_LABEL } from './lib.js';
+import { requireRole, client, el, rpc, toast, waitedLabel, avatar, mountShell, setActive, STEP_LABEL, PACKAGE_LABEL, PRICE } from './lib.js';
 import { openDetail } from './detail.js';
 import { SUPABASE_URL } from './config.js';
 
@@ -8,7 +8,6 @@ const sb = await client();
 const view = document.getElementById('view');
 mountShell(me, 'today');
 const STEPS = ['lead', 'requirements', 'deployment', 'print', 'dispatch', 'live', 'closed', 'cancelled'];
-const PRICE = { basic: 5000, startup: 10000, enterprise: 25000 };
 let refreshList = () => {}; // set by the Orders tab so admin actions refresh the list behind the drawer
 const inr = (n) => '₹' + Number(n || 0).toLocaleString('en-IN');
 
@@ -61,7 +60,7 @@ async function today() {
         el('div', { className: 'panel' }, el('h2', null, 'Leads to confirm', leads.length ? el('span', { className: 'tag', textContent: leads.length }) : null),
           leads.length ? el('div', { className: 'rows' }, ...leads.slice(0, 8).map((o) => orow(o, `${o.order_no}${o.city ? ' · ' + o.city : ''}`,
             el('span', { className: 'tag plain', textContent: PACKAGE_LABEL[o.package] || 'No package yet' }), el('span', { className: 'btn small', textContent: 'Open' }))))
-            : el('p', { className: 'muted', style: 'margin:0', textContent: 'No leads waiting. New signups from the onboarding page land here.' }))),
+            : el('p', { className: 'muted', style: 'margin:0', textContent: 'No leads waiting. Startup and Enterprise signups land here for Production to confirm; Basic goes straight to Deployment.' }))),
       el('div', { style: 'display:grid;gap:18px' }, trend(orders), load(active))));
 }
 
@@ -89,8 +88,8 @@ function trend(orders) {
 
 // Open work per team as a ring.
 function load(active) {
-  const teams = [['Production', 'requirements', active.filter((c) => c.step === 'requirements' || c.step === 'print').length],
-    ['Deployment', 'deployment', active.filter((c) => c.step === 'deployment').length], ['Dispatch', 'dispatch', active.filter((c) => c.step === 'dispatch').length]];
+  const teams = [['Production', 'requirements', active.filter((c) => c.step === 'lead' || c.step === 'requirements').length],
+    ['Deployment', 'deployment', active.filter((c) => c.step === 'deployment').length], ['Dispatch', 'dispatch', active.filter((c) => c.step === 'print' || c.step === 'dispatch').length]];
   const total = teams.reduce((a, t) => a + t[2], 0), C = 2 * Math.PI * 42;
   let off = 0;
   const arcs = teams.map(([, step, n]) => { const len = total ? (n / total) * C : 0; const s = `<circle cx="56" cy="56" r="42" fill="none" stroke="var(--c-${step})" stroke-width="14" stroke-dasharray="${len} ${C - len}" stroke-dashoffset="${-off}" transform="rotate(-90 56 56)"/>`; off += len; return s; }).join('');
@@ -140,17 +139,6 @@ async function orderPanel(id) {
   const drawer = document.querySelector('.drawer');
   const { data: o } = await sb.from('admin_orders').select('*').eq('id', id).single();
   const box = el('div', { style: 'display:grid;gap:10px' }, el('h3', { textContent: 'Admin actions' }));
-  if (o.step === 'lead') {
-    const amt = el('input', { type: 'number', min: 0, value: PRICE[o.plan_choice] || '', placeholder: 'Amount paid (0 for trial)' });
-    const ref = el('input', { type: 'text', placeholder: 'UPI or bank reference' });
-    const trial = el('input', { type: 'checkbox', checked: o.plan_choice === 'trial' });
-    amt.setAttribute('aria-label', 'Amount paid'); ref.setAttribute('aria-label', 'Payment reference');
-    box.append(amt, ref, el('label', { className: 'check' }, trial, 'Confirm as a free trial'),
-      el('button', { type: 'button', className: 'btn primary', textContent: 'Confirm order', onclick: async () => {
-        try { const step = await rpc('confirm_order', { p_order: id, p_amount: Number(amt.value) || 0, p_ref: ref.value, p_trial: trial.checked }); toast('Confirmed — now in ' + (STEP_LABEL[step] || step)); refreshList(); orderPanel(id); }
-        catch (e) { toast(e.message, true); }
-      } }));
-  }
   const to = el('select', null, ...STEPS.map((s) => el('option', { value: s, textContent: STEP_LABEL[s] || s, selected: s === o.step })));
   const note = el('input', { type: 'text', placeholder: 'Why (required)' });
   to.setAttribute('aria-label', 'Move to step'); note.setAttribute('aria-label', 'Reason');

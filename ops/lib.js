@@ -1,4 +1,5 @@
 // Shared code for the AIQR operations pages. Pure helpers first (tested in Node), Supabase helpers after.
+export const PRICE = { basic: 5000, startup: 10000, enterprise: 25000 };
 export const STEP_LABEL = { lead: 'New lead', requirements: 'Requirements', deployment: 'Deployment', print: 'Print queue', dispatch: 'Dispatch', live: 'Live', closed: 'Closed', cancelled: 'Cancelled' };
 export const PACKAGE_LABEL = { basic: 'Basic ₹5,000', startup: 'Startup ₹10,000', enterprise: 'Enterprise ₹25,000' };
 const FIXED_LABELS = {
@@ -11,8 +12,9 @@ const FIXED_LABELS = {
 };
 
 export function columnsFor(role) {
-  return ({ production: ['requirements', 'print'], deployment: ['deployment'], dispatch: ['dispatch'],
-    admin: ['requirements', 'deployment', 'print', 'dispatch', 'live'] })[role] || [];
+  // Basic skips lead (it arrives complete from the website); Production confirms Startup and Enterprise; Dispatch prints.
+  return ({ production: ['lead', 'requirements'], deployment: ['deployment'], dispatch: ['print', 'dispatch'],
+    admin: ['lead', 'requirements', 'deployment', 'print', 'dispatch', 'live'] })[role] || [];
 }
 
 export function homeFor(role) {
