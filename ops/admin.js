@@ -109,7 +109,7 @@ function table(head, rows, ids) {
   return el('div', { style: 'overflow-x:auto' }, el('table', null,
     el('thead', null, el('tr', null, ...head.map((h) => el('th', { textContent: h })))),
     el('tbody', null, ...rows.map((r, i) => {
-      const tr = el('tr', null, ...r.map((v) => el('td', null, v)));
+      const tr = el('tr', null, ...r.map((v, j) => { const td = el('td', null, v); td.dataset.label = head[j]; return td; }));
       if (ids) { tr.style.cursor = 'pointer'; tr.tabIndex = 0; tr.onclick = () => orderPanel(ids[i]); tr.onkeydown = (e) => { if (e.key === 'Enter') orderPanel(ids[i]); }; }
       return tr;
     }))));

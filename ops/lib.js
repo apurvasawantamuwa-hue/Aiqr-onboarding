@@ -174,7 +174,16 @@ export function mountShell(me, active) {
     el('button', { type: 'button', className: 'nav me', title: 'Sign out', onclick: signOut, style: 'border:0;background:none;cursor:pointer' }, svg('out'), el('span', { textContent: 'Sign out' })));
   setActive(active);
   const who = document.getElementById('who');
-  if (who) who.replaceChildren(el('span', { textContent: me.name || me.email }), avatar(me.name || me.email));
+  if (who) {
+    // tap the profile corner for Sign out: the rail's Sign out button is hidden on phones
+    const menu = el('div', { className: 'who-menu', hidden: true }, el('small', { textContent: me.email || '' }),
+      el('button', { type: 'button', className: 'btn small', textContent: 'Sign out', onclick: signOut }));
+    const btn = el('button', { type: 'button', className: 'who-btn', ariaLabel: 'Account menu', ariaExpanded: 'false',
+      onclick: (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; btn.ariaExpanded = String(!menu.hidden); } },
+      el('span', { textContent: me.name || me.email }), avatar(me.name || me.email));
+    document.addEventListener('click', (e) => { if (!who.contains(e.target)) { menu.hidden = true; btn.ariaExpanded = 'false'; } });
+    who.replaceChildren(btn, menu);
+  }
 }
 export function toast(text, bad) {
   const t = el('div', { className: 'toast' + (bad ? ' bad' : ''), textContent: text, role: 'status' });

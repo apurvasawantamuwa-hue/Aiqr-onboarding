@@ -43,7 +43,8 @@ function paintFlow() {
   const mine = columnsFor(view.role, view.team);
   flow.replaceChildren(...JOURNEY.map((s) => {
     const n = cards.filter((c) => c.step === s).length;
-    const li = el('li', { className: mine.includes(s) ? 'on' : '' }, el('span', { textContent: STEP_LABEL[s] }),
+    const li = el('li', { className: mine.includes(s) ? 'on' : '', onclick: () => board.querySelector(`.col[data-step="${s}"]`)?.scrollIntoView({ behavior: 'smooth' }) },
+      el('span', { textContent: STEP_LABEL[s] }),
       me.role === 'admin' || mine.includes(s) ? el('b', { textContent: n }) : null);
     li.dataset.step = s;
     return li;

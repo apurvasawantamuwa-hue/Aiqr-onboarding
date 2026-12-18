@@ -1,4 +1,5 @@
 // Onboarding insights: read-only. Signups, trial requests, where visitors stop, sources and cities.
+const HEAD = ['Order', 'Shop', 'City', 'Choice', 'Step', 'Source', 'Date'];
 import { requireRole, client, el, toast, mountShell, STEP_LABEL } from './lib.js';
 
 const me = await requireRole(['onboarding', 'admin']);
@@ -44,6 +45,6 @@ main.replaceChildren(
   el('section', { className: 'panel' }, el('h2', { textContent: 'Signups by city' }), bars(groupCount(signups || [], 'city').slice(0, 15), 'k', 'n')),
   el('section', { className: 'panel' }, el('h2', { textContent: 'Latest signups' }),
     el('div', { style: 'overflow-x:auto' }, el('table', null,
-      el('thead', null, el('tr', null, ...['Order', 'Shop', 'City', 'Choice', 'Step', 'Source', 'Date'].map((h) => el('th', { textContent: h })))),
+      el('thead', null, el('tr', null, ...HEAD.map((h) => el('th', { textContent: h })))),
       el('tbody', null, ...(signups || []).slice(0, 100).map((s) => el('tr', null,
-        ...[s.order_no, s.shop, s.city, s.plan_choice, STEP_LABEL[s.step] || s.step, s.source, new Date(s.created_at).toLocaleDateString('en-IN')].map((v) => el('td', { textContent: v })))))))));
+        ...[s.order_no, s.shop, s.city, s.plan_choice, STEP_LABEL[s.step] || s.step, s.source, new Date(s.created_at).toLocaleDateString('en-IN')].map((v, j) => { const td = el('td', { textContent: v }); td.dataset.label = HEAD[j]; return td; }))))))));

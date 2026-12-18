@@ -224,6 +224,9 @@ body > .narrow { margin: 8vh auto; } /* owner setup and any page without the spl
   .main { margin-left: 0; padding-bottom: 84px; }
   .top { padding: 14px 16px 10px; flex-wrap: wrap; } .top input[type="text"] { max-width: none; order: 5; }
   .wrap { padding: 6px 16px 28px; }
+  /* phones: columns stack top to bottom so the page scrolls normally; the journey strip jumps between them */
+  .board { grid-auto-flow: row; grid-auto-columns: auto; overflow-x: visible; }
+  .col { min-height: 0; scroll-margin-top: 12px; }
   .kv { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
@@ -236,5 +239,23 @@ body > .narrow { margin: 8vh auto; } /* owner setup and any page without the spl
 .flow li { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; background: var(--soft); color: var(--muted); font-size: 13px; font-weight: 600; }
 .flow li + li { margin-left: 16px; position: relative; }
 .flow li + li::before { content: "→"; position: absolute; left: -17px; color: #9CA1B3; font-weight: 400; }
-.flow li.on { background: var(--s); color: var(--t); }
+.flow li.on { background: var(--s); color: var(--t); cursor: pointer; }
 .flow li b { font-weight: 800; }
+@media (max-width: 760px) { .flow { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; } .flow li { flex: none; } }
+/* phones: each table row becomes a card with "Column: value" lines, so nothing needs sideways scrolling */
+@media (max-width: 760px) {
+  table, tbody, tr, td { display: block; width: auto; }
+  table { background: none; box-shadow: none; border-radius: 0; overflow: visible; }
+  thead { display: none; }
+  tbody tr { background: var(--surface); border-radius: 16px; box-shadow: var(--shadow); padding: 8px 14px; margin-bottom: 10px; }
+  td { display: flex; gap: 12px; justify-content: space-between; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line); text-align: right; }
+  tbody tr td:last-child { border-bottom: 0; }
+  td::before { content: attr(data-label); color: var(--muted); font-size: 12.5px; font-weight: 700; text-align: left; flex: none; }
+  td:not([data-label])::before { content: none; }
+}
+/* profile corner: tap for Sign out */
+.top .who { position: relative; }
+.who-btn { display: flex; align-items: center; gap: 10px; border: 0; background: none; padding: 4px; border-radius: 999px; color: inherit; font: inherit; cursor: pointer; }
+.who-menu { position: absolute; top: calc(100% + 8px); right: 0; z-index: 20; min-width: 200px; display: grid; gap: 10px; padding: 14px; background: var(--surface); border-radius: 16px; box-shadow: var(--shadow-up); }
+.who-menu[hidden] { display: none; }
+.who-menu small { color: var(--muted); overflow-wrap: anywhere; }
