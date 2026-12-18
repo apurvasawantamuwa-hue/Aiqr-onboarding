@@ -35,12 +35,26 @@ const chips = el('div', { className: 'seg', role: 'group', ariaLabel: 'Show' }, 
 const pkg = el('select', { ariaLabel: 'Package', style: 'width:auto' }, el('option', { value: '', textContent: 'All packages' }),
   ...Object.keys(PACKAGE_LABEL).map((p) => el('option', { value: p, textContent: PACKAGE_LABEL[p] })), el('option', { value: 'trial', textContent: 'Free trial' }));
 pkg.onchange = paint;
-board.before(el('div', { style: 'display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:14px' }, chips, pkg));
+const flow = el('ol', { className: 'flow', ariaLabel: 'Order journey' });
+board.before(flow, el('div', { style: 'display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:14px' }, chips, pkg));
+// The whole journey on every board, this team's steps lit, so anyone can see where their work sits.
+const JOURNEY = ['lead', 'requirements', 'deployment', 'trial', 'trial_ended', 'print', 'dispatch', 'live'];
+function paintFlow() {
+  const mine = columnsFor(view.role, view.team);
+  flow.replaceChildren(...JOURNEY.map((s) => {
+    const n = cards.filter((c) => c.step === s).length;
+    const li = el('li', { className: mine.includes(s) ? 'on' : '' }, el('span', { textContent: STEP_LABEL[s] }),
+      me.role === 'admin' || mine.includes(s) ? el('b', { textContent: n }) : null);
+    li.dataset.step = s;
+    return li;
+  }));
+}
 
 function paint() {
   const term = q.value.trim();
   const shown = filterCards(cards, { term, chip, pkg: pkg.value, team: isSpecialist(view.team) ? view.team : null, me: me.id });
   const filtered = term || chip !== 'all' || pkg.value;
+  paintFlow();
   board.replaceChildren(...columnsFor(view.role, view.team).map((step) => {
     const list = shown.filter((c) => c.step === step);
     const cut = opened.has(step) ? list : list.slice(0, CAP);
@@ -57,7 +71,7 @@ function paint() {
   }));
 }
 function card(c) {
-  return el('button', { type: 'button', className: 'card' + (c.overdue ? ' overdue' : ''), onclick: () => openDetail(c.id, me, load) },
+  return el('button', { type: 'button', className: 'card' + (c.overdue ? ' overdue' : ''), onclick: () => openDetail(c.id, viewer(), load) },
     el('div', { className: 'row1' }, el('span', { className: 'shop', textContent: c.shop }), el('span', { className: 'no', textContent: c.order_no })),
     el('div', { className: 'row2' },
       el('span', { className: 'tag plain', textContent: c.is_trial ? 'Free trial' : PACKAGE_LABEL[c.package || c.plan_choice] || 'Free trial' }),
@@ -70,6 +84,8 @@ function card(c) {
     el('div', { className: 'foot' }, avatar(c.claimer_name), el('span', { textContent: c.claimer_name || 'Unclaimed' }),
       el('span', { className: 'wait', textContent: waitedLabel(Number(c.waited_hours)) })));
 }
+// Admin viewing as a team gets that team's order panel; actions still save under the admin login.
+const viewer = () => (me.role === 'admin' && view.role !== 'admin' ? { ...me, role: view.role, team: view.team, viewingAs: true } : me);
 function daysLeft(end) {
   const d = Math.ceil((new Date(end) - Date.now()) / 864e5);
   return d > 0 ? `Trial · ${d} day${d === 1 ? '' : 's'} left` : 'Trial · ends today';

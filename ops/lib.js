@@ -16,7 +16,7 @@ export function columnsFor(role, team) {
   // Basic skips lead (it arrives complete from the website); Production confirms Startup and Enterprise and decides ended trials;
   // Dispatch prints. WhatsApp and Website members follow their orders through every step until their tasks are done.
   if (role === 'deployment' && isSpecialist(team)) return ['requirements', 'deployment', 'print', 'dispatch'];
-  return ({ production: ['lead', 'trial', 'trial_ended', 'requirements'], deployment: ['deployment', 'trial'], dispatch: ['print', 'dispatch'],
+  return ({ production: ['lead', 'requirements', 'trial', 'trial_ended'], deployment: ['deployment', 'trial'], dispatch: ['print', 'dispatch'],
     admin: ['lead', 'requirements', 'deployment', 'trial', 'trial_ended', 'print', 'dispatch'] })[role] || [];
 }
 export const TEAM_LABEL = { mapping: 'Mapping', whatsapp: 'WhatsApp', website: 'Website' };

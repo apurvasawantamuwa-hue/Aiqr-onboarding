@@ -231,3 +231,10 @@ body > .narrow { margin: 8vh auto; } /* owner setup and any page without the spl
 .tag.step { background: var(--s, var(--soft)); color: var(--t, var(--muted)); }
 .auth .brand .logo { padding: 6px 10px; }
 .auth .brand .logo img { height: 132px; }
+/* order journey strip on every board */
+.flow { list-style: none; margin: 0 0 14px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.flow li { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; background: var(--soft); color: var(--muted); font-size: 13px; font-weight: 600; }
+.flow li + li { margin-left: 16px; position: relative; }
+.flow li + li::before { content: "→"; position: absolute; left: -17px; color: #9CA1B3; font-weight: 400; }
+.flow li.on { background: var(--s); color: var(--t); }
+.flow li b { font-weight: 800; }

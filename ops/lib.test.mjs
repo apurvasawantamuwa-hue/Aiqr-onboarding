@@ -3,7 +3,7 @@ import assert from 'node:assert';
 import { columnsFor, waitedLabel, sortCards, friendlyError, homeFor, filterCards } from './lib.js';
 
 test('columnsFor gives each role its own steps', () => {
-  assert.deepStrictEqual(columnsFor('production'), ['lead', 'trial', 'trial_ended', 'requirements']);
+  assert.deepStrictEqual(columnsFor('production'), ['lead', 'requirements', 'trial', 'trial_ended']);
   assert.deepStrictEqual(columnsFor('deployment'), ['deployment', 'trial']);
   assert.deepStrictEqual(columnsFor('deployment', 'mapping'), ['deployment', 'trial']);
   assert.deepStrictEqual(columnsFor('deployment', 'whatsapp'), ['requirements', 'deployment', 'print', 'dispatch']);

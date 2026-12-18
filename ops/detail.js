@@ -37,6 +37,7 @@ export async function openDetail(id, me, onChange) {
       el('div', { className: 'muted', textContent: `${o.order_no} · ${o.is_trial ? 'Free trial' : PACKAGE_LABEL[o.package] || o.plan_choice} · ${STEP_LABEL[o.step] || o.step}` })),
     el('button', { type: 'button', className: 'btn small', textContent: 'Close', onclick: closeDetail }));
   drawer.append(head);
+  if (me.viewingAs) drawer.append(el('p', { className: 'tag amber', style: 'white-space:normal', textContent: 'Showing what this team sees. Anything you do here is saved under your admin login.' }));
   if (!o.claimed_by && me.role !== 'admin') drawer.append(el('button', { type: 'button', className: 'btn', textContent: 'Claim this order', onclick: () => act(() => rpc('claim_order', { p_order: id }), 'Claimed') }));
 
   // owner details: the website asks only for basics, so the team fills the rest here (on a call with the owner)
@@ -207,7 +208,11 @@ async function dispatchPanel({ o, id, act }) {
   const courier = el('input', { type: 'text', value: o.courier || '', placeholder: 'Courier name' });
   const track = el('input', { type: 'text', value: o.tracking_no || '', placeholder: 'Tracking number' });
   courier.setAttribute('aria-label', 'Courier'); track.setAttribute('aria-label', 'Tracking number');
+  // the stand can't go Live while WhatsApp or Website work is open, so say who it is waiting on
+  const open = (await rpc('order_tasks', { p_order: id })).filter((t) => !t.done && t.team !== 'mapping');
+  const teams = [...new Set(open.map((t) => TEAM_LABEL[t.team]))];
   return [el('h3', { textContent: 'Ship it' }), courier, track,
+    ...(teams.length ? [el('p', { className: 'tag amber', style: 'white-space:normal', textContent: `Waiting on ${teams.join(' and ')}: ${open.map((t) => t.label).join(', ')}. Mark delivered works once they finish.` })] : []),
     el('button', { type: 'button', className: 'btn', textContent: 'Save courier and tracking', onclick: () => act(() => rpc('set_dispatch', { p_order: id, p_courier: courier.value, p_tracking: track.value }), 'Saved — the owner gets the tracking number') }),
     el('button', { type: 'button', className: 'btn primary', textContent: 'Mark delivered', onclick: () => act(() => rpc('advance_order', { p_order: id }), 'Delivered') })];
 }
