@@ -37,13 +37,15 @@ end $$;
 select pg_temp.act('00000000-0000-0000-0000-0000000000a1');
 do $$ begin
   if (select count(*) from order_tasks('55555555-0000-0000-0000-000000000001') where team = 'mapping') <> 5
-    or (select count(*) from order_tasks('55555555-0000-0000-0000-000000000001') where team = 'whatsapp') <> 4
+    or (select count(*) from order_tasks('55555555-0000-0000-0000-000000000001') where team = 'whatsapp') <> 3
+    or (select count(*) from order_tasks('55555555-0000-0000-0000-000000000001') where team = 'meta') <> 1
+    or (select count(*) from order_tasks('55555555-0000-0000-0000-000000000001') where team = 'support') <> 2
     or (select count(*) from order_tasks('55555555-0000-0000-0000-000000000001') where team = 'website') <> 0 then raise exception 'FAIL: startup tasks'; end if;
-  if (select count(*) from order_tasks('55555555-0000-0000-0000-000000000003')) <> 14
+  if (select count(*) from order_tasks('55555555-0000-0000-0000-000000000003')) <> 16
     or (select count(*) from order_tasks('55555555-0000-0000-0000-000000000003') where team = 'website') <> 5 then raise exception 'FAIL: enterprise tasks'; end if;
-  if (select count(*) from order_tasks('55555555-0000-0000-0000-000000000004')) <> 6
+  if (select count(*) from order_tasks('55555555-0000-0000-0000-000000000004')) <> 8
     or not exists (select 1 from order_tasks('55555555-0000-0000-0000-000000000004') where key = 'qr_sent') then raise exception 'FAIL: trial tasks'; end if;
-  if (select count(*) from order_tasks('55555555-0000-0000-0000-000000000002')) <> 5 then raise exception 'FAIL: basic tasks'; end if;
+  if (select count(*) from order_tasks('55555555-0000-0000-0000-000000000002')) <> 7 then raise exception 'FAIL: basic tasks'; end if;
 end $$;
 reset role;
 
@@ -52,12 +54,16 @@ insert into auth.users (id, email, aud, role) values
   ('00000000-0000-0000-0000-0000000000c2', 'dep@test.local', 'authenticated', 'authenticated'),
   ('00000000-0000-0000-0000-0000000000c3', 'wa@test.local', 'authenticated', 'authenticated'),
   ('00000000-0000-0000-0000-0000000000c4', 'web@test.local', 'authenticated', 'authenticated'),
+  ('00000000-0000-0000-0000-0000000000c5', 'meta@test.local', 'authenticated', 'authenticated'),
+  ('00000000-0000-0000-0000-0000000000c6', 'cs@test.local', 'authenticated', 'authenticated'),
   ('00000000-0000-0000-0000-0000000000d1', 'disp@test.local', 'authenticated', 'authenticated');
 insert into staff (user_id, name, role, team) values
   ('00000000-0000-0000-0000-0000000000c1', 'Map', 'deployment', 'mapping'),
   ('00000000-0000-0000-0000-0000000000c2', 'Dep', 'deployment', null),
   ('00000000-0000-0000-0000-0000000000c3', 'WA', 'deployment', 'whatsapp'),
   ('00000000-0000-0000-0000-0000000000c4', 'Web', 'deployment', 'website'),
+  ('00000000-0000-0000-0000-0000000000c5', 'Meta', 'deployment', 'meta'),
+  ('00000000-0000-0000-0000-0000000000c6', 'CS', 'deployment', 'support'),
   ('00000000-0000-0000-0000-0000000000d1', 'Disp', 'dispatch', null);
 
 -- WhatsApp sees the Startup order (open WhatsApp work), not the Basic one; ticks only WhatsApp tasks
@@ -66,8 +72,10 @@ do $$ begin
   if not exists (select 1 from board_cards where id = '55555555-0000-0000-0000-000000000001') then raise exception 'FAIL: whatsapp sees startup'; end if;
   if exists (select 1 from board_cards where id = '55555555-0000-0000-0000-000000000002') then raise exception 'FAIL: whatsapp sees basic'; end if;
 end $$;
-insert into deploy_checks (order_id, key, done) values ('55555555-0000-0000-0000-000000000001', 'wa_meta_verified', true);
+insert into deploy_checks (order_id, key, done) values ('55555555-0000-0000-0000-000000000001', 'wa_number_live', true);
 select pg_temp.raises($q$insert into deploy_checks (order_id, key, done) values ('55555555-0000-0000-0000-000000000001', 'store_created', true)$q$, 'row-level security');
+-- Meta verification is its own team now
+select pg_temp.raises($q$insert into deploy_checks (order_id, key, done) values ('55555555-0000-0000-0000-000000000001', 'wa_meta_verified', true)$q$, 'row-level security');
 -- a specialist only ticks: no step moves, no files
 select pg_temp.raises($q$select advance_order('55555555-0000-0000-0000-000000000001')$q$, 'not your step');
 select pg_temp.raises($q$insert into order_files (order_id, kind, path) values ('55555555-0000-0000-0000-000000000001', 'stand_photo', 'x/s.jpg')$q$, 'row-level security');
@@ -89,7 +97,7 @@ end $$;
 insert into deploy_checks (order_id, key, done) values ('55555555-0000-0000-0000-000000000001', 'store_created', true);
 reset role;
 
--- printing waits only for Mapping; WhatsApp still sees the order after it moves on
+-- printing waits for Mapping, Meta and WhatsApp
 insert into deploy_checks (order_id, key, done)
 select '55555555-0000-0000-0000-000000000001', k, true from unnest(array['content_added','rewards_set','requirements_applied','qr_tested']) k;
 insert into order_setup (order_id, data) values ('55555555-0000-0000-0000-000000000001',
@@ -97,27 +105,52 @@ insert into order_setup (order_id, data) values ('55555555-0000-0000-0000-000000
   on conflict (order_id) do update set data = excluded.data;
 insert into order_files (order_id, kind, path) values ('55555555-0000-0000-0000-000000000001', 'qr', 'x/qr.png');
 select pg_temp.act('00000000-0000-0000-0000-0000000000c1');
-do $$ begin
-  if advance_order('55555555-0000-0000-0000-000000000001') <> 'print' then raise exception 'FAIL: mapping done should print'; end if;
-end $$;
+select pg_temp.raises($q$select advance_order('55555555-0000-0000-0000-000000000001')$q$, 'wa_meta_verified');
 reset role;
-select pg_temp.act('00000000-0000-0000-0000-0000000000c3');
+-- Meta sees the order, ticks only its own task
+select pg_temp.act('00000000-0000-0000-0000-0000000000c5');
 do $$ begin
-  if (select open_teams from board_cards where id = '55555555-0000-0000-0000-000000000001') is distinct from array['whatsapp'] then raise exception 'FAIL: whatsapp lost the order after print'; end if;
+  if not exists (select 1 from board_cards where id = '55555555-0000-0000-0000-000000000001') then raise exception 'FAIL: meta sees startup'; end if;
+  if exists (select 1 from board_cards where id = '55555555-0000-0000-0000-000000000002') then raise exception 'FAIL: meta sees basic'; end if;
 end $$;
-insert into deploy_checks (order_id, key, done) values ('55555555-0000-0000-0000-000000000001', 'wa_number_live', true);
+select pg_temp.raises($q$insert into deploy_checks (order_id, key, done) values ('55555555-0000-0000-0000-000000000001', 'wa_templates', true)$q$, 'row-level security');
+insert into deploy_checks (order_id, key, done) values ('55555555-0000-0000-0000-000000000001', 'wa_meta_verified', true);
 reset role;
-
--- Live waits for WhatsApp tasks
-update orders set step = 'dispatch', courier = 'DTDC', tracking_no = 'T1' where id = '55555555-0000-0000-0000-000000000001';
-select pg_temp.act('00000000-0000-0000-0000-0000000000d1');
+select pg_temp.act('00000000-0000-0000-0000-0000000000c1');
 select pg_temp.raises($q$select advance_order('55555555-0000-0000-0000-000000000001')$q$, 'wa_pack_active');
 reset role;
+select pg_temp.act('00000000-0000-0000-0000-0000000000c3');
 insert into deploy_checks (order_id, key, done)
 select '55555555-0000-0000-0000-000000000001', k, true from unnest(array['wa_pack_active','wa_templates']) k;
+reset role;
+-- Customer support does not see it while it is still in Deployment
+select pg_temp.act('00000000-0000-0000-0000-0000000000c6');
+do $$ begin
+  if exists (select 1 from board_cards where id = '55555555-0000-0000-0000-000000000001') then raise exception 'FAIL: support sees deployment'; end if;
+end $$;
+select pg_temp.raises($q$insert into deploy_checks (order_id, key, done) values ('55555555-0000-0000-0000-000000000001', 'cs_tutorial_sent', true)$q$, 'row-level security');
+reset role;
+select pg_temp.act('00000000-0000-0000-0000-0000000000c1');
+do $$ begin
+  if advance_order('55555555-0000-0000-0000-000000000001') <> 'print' then raise exception 'FAIL: all deployment teams done should print'; end if;
+end $$;
+reset role;
+
+-- Live waits for Customer support, who see the order once it is out of Deployment
+update orders set step = 'dispatch', courier = 'DTDC', tracking_no = 'T1' where id = '55555555-0000-0000-0000-000000000001';
+select pg_temp.act('00000000-0000-0000-0000-0000000000d1');
+select pg_temp.raises($q$select advance_order('55555555-0000-0000-0000-000000000001')$q$, 'cs_tutorial_sent');
+reset role;
+select pg_temp.act('00000000-0000-0000-0000-0000000000c6');
+do $$ begin
+  if (select open_teams from board_cards where id = '55555555-0000-0000-0000-000000000001') is distinct from array['support'] then raise exception 'FAIL: support open work'; end if;
+end $$;
+insert into deploy_checks (order_id, key, done)
+select '55555555-0000-0000-0000-000000000001', k, true from unnest(array['cs_tutorial_sent','cs_owner_ready']) k;
+reset role;
 select pg_temp.act('00000000-0000-0000-0000-0000000000d1');
 do $$ begin
-  if advance_order('55555555-0000-0000-0000-000000000001') <> 'live' then raise exception 'FAIL: live after whatsapp done'; end if;
+  if advance_order('55555555-0000-0000-0000-000000000001') <> 'live' then raise exception 'FAIL: live after all tasks done'; end if;
 end $$;
 reset role;
 

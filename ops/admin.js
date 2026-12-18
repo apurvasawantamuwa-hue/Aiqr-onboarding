@@ -1,5 +1,5 @@
 // Admin view: today, all orders (confirm, move, cancel, invoice), settings, users, partners.
-import { requireRole, client, el, rpc, toast, waitedLabel, avatar, mountShell, setActive, STEP_LABEL, PACKAGE_LABEL, TEAM_LABEL, PRICE } from './lib.js';
+import { requireRole, client, el, rpc, toast, waitedLabel, avatar, mountShell, setActive, STEP_LABEL, PACKAGE_LABEL, TEAM_LABEL, ROLE_LABEL, PRICE } from './lib.js';
 import { openDetail } from './detail.js';
 import { SUPABASE_URL } from './config.js';
 
@@ -65,7 +65,7 @@ async function today() {
         el('div', { className: 'panel' }, el('h2', null, 'Leads to confirm', leads.length ? el('span', { className: 'tag', textContent: leads.length }) : null),
           leads.length ? el('div', { className: 'rows' }, ...leads.slice(0, 8).map((o) => orow(o, `${o.order_no}${o.city ? ' · ' + o.city : ''}`,
             el('span', { className: 'tag plain', textContent: PACKAGE_LABEL[o.package] || (o.plan_choice === 'trial' ? 'Free trial' : PACKAGE_LABEL[o.plan_choice]) || 'No package yet' }), el('span', { className: 'btn small', textContent: 'Open' }))))
-            : el('p', { className: 'muted', style: 'margin:0', textContent: 'No leads waiting. Startup and Enterprise signups land here for Production to confirm; Basic goes straight to Deployment.' }))),
+            : el('p', { className: 'muted', style: 'margin:0', textContent: 'No leads waiting. Every signup lands here first for the Onboarding team to check and confirm.' }))),
       el('div', { style: 'display:grid;gap:18px' }, trend(orders), load(active))));
 }
 
@@ -93,7 +93,7 @@ function trend(orders) {
 
 // Open work per team as a ring.
 function load(active) {
-  const teams = [['Production', 'requirements', active.filter((c) => ['lead', 'trial_ended', 'requirements'].includes(c.step)).length],
+  const teams = [['Onboarding', 'requirements', active.filter((c) => ['lead', 'trial_ended', 'requirements'].includes(c.step)).length],
     ['Deployment', 'deployment', active.filter((c) => c.step === 'deployment' || c.step === 'trial').length], ['Dispatch', 'dispatch', active.filter((c) => c.step === 'print' || c.step === 'dispatch').length]];
   const total = teams.reduce((a, t) => a + t[2], 0), C = 2 * Math.PI * 42;
   let off = 0;
@@ -209,7 +209,7 @@ async function settings() {
     e ? toast(e.message, true) : toast('Settings saved');
   };
   view.replaceChildren(el('div', { className: 'narrow', style: 'margin:0;max-width:640px' },
-    el('label', { className: 'check' }, trial, 'Free trials on: trial signups go straight to Deployment (no stand until they pay). Off: they wait as leads for Production.'),
+    el('label', { className: 'check' }, trial, 'Free trials on: the Onboarding team can confirm trial signups (Basic features, no stand until they pay). Off: trial signups wait as leads.'),
     el('h3', { textContent: 'Company (for invoices)' }), ...company.map((c) => c[2]),
     el('h3', { textContent: 'Time limits' }), ...limits.map((c) => c[2]),
     el('h3', { textContent: 'Commission' }), ...pct.map((c) => c[2]),
@@ -222,7 +222,7 @@ async function users() {
   const { data } = await sb.from('staff').select('user_id, name, role, team, active').order('role');
   const email = el('input', { type: 'email', placeholder: 'Email' });
   const name = el('input', { type: 'text', placeholder: 'Name' });
-  const role = el('select', null, ...['production', 'deployment', 'dispatch', 'onboarding', 'admin'].map((r) => el('option', { value: r, textContent: r })));
+  const role = el('select', null, ...['production', 'deployment', 'dispatch', 'onboarding', 'admin'].map((r) => el('option', { value: r, textContent: ROLE_LABEL[r] })));
   [email, name, role].forEach((x) => x.setAttribute('aria-label', x.placeholder || 'Role'));
   const invite = async () => {
     const { data: { session } } = await sb.auth.getSession();
@@ -233,19 +233,19 @@ async function users() {
     r.ok ? (toast('Invited — they get an email to set a password'), users()) : toast(r.error, true);
   };
   const rows = (data || []).map((u) => {
-    const sel = el('select', null, ...['production', 'deployment', 'dispatch', 'onboarding', 'admin'].map((r) => el('option', { value: r, textContent: r, selected: r === u.role })));
+    const sel = el('select', null, ...['production', 'deployment', 'dispatch', 'onboarding', 'admin'].map((r) => el('option', { value: r, textContent: ROLE_LABEL[r], selected: r === u.role })));
     const act = el('input', { type: 'checkbox', checked: u.active });
-    // team only matters in Deployment: Mapping (default), WhatsApp operations or Website
+    // team only matters in Deployment: Mapping (default), Meta verification, WhatsApp, Website or Customer support
     const team = el('select', { disabled: u.role !== 'deployment' }, el('option', { value: '', textContent: '—' }),
       ...Object.entries(TEAM_LABEL).map(([k, t]) => el('option', { value: k, textContent: t, selected: k === u.team })));
     const upd = () => sb.from('staff').update({ role: sel.value, team: sel.value === 'deployment' ? team.value || 'mapping' : null, active: act.checked }).eq('user_id', u.user_id)
       .then(({ error }) => error ? toast(error.message, true) : (toast('Saved'), users()));
     sel.onchange = upd; act.onchange = upd; team.onchange = upd;
-    sel.setAttribute('aria-label', 'Role for ' + u.name); team.setAttribute('aria-label', 'Deployment team for ' + u.name);
+    sel.setAttribute('aria-label', 'Role for ' + u.name); team.setAttribute('aria-label', 'Team for ' + u.name);
     return [u.name, sel, team, el('label', { className: 'check' }, act, 'active')];
   });
   view.replaceChildren(el('div', { className: 'filters' }, email, name, role, el('button', { type: 'button', className: 'btn primary', textContent: 'Invite', onclick: invite })),
-    table(['Name', 'Role', 'Deployment team', 'Status'], rows));
+    table(['Name', 'Role', 'Team', 'Status'], rows));
 }
 
 async function partners() {

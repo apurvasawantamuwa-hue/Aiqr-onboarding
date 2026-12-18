@@ -7,6 +7,8 @@ test('columnsFor gives each role its own steps', () => {
   assert.deepStrictEqual(columnsFor('deployment'), ['deployment', 'trial']);
   assert.deepStrictEqual(columnsFor('deployment', 'mapping'), ['deployment', 'trial']);
   assert.deepStrictEqual(columnsFor('deployment', 'whatsapp'), ['requirements', 'deployment', 'print', 'dispatch']);
+  assert.deepStrictEqual(columnsFor('deployment', 'meta'), ['requirements', 'deployment', 'print', 'dispatch']);
+  assert.deepStrictEqual(columnsFor('deployment', 'support'), ['trial', 'trial_ended', 'print', 'dispatch']);
   assert.deepStrictEqual(columnsFor('dispatch'), ['print', 'dispatch']);
   assert.deepStrictEqual(columnsFor('admin'), ['lead', 'requirements', 'deployment', 'trial', 'trial_ended', 'print', 'dispatch']);
   assert.deepStrictEqual(columnsFor('onboarding'), []);

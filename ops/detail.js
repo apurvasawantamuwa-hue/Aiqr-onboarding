@@ -74,7 +74,7 @@ export async function openDetail(id, me, onChange) {
   }
   if (canAct) o.phone = await rpc('order_phone', { p_order: id });
   if (o.phone) kv.append(el('dt', { textContent: 'Phone' }), el('dd', null, o.phone, copyBtn(o.phone)));
-  drawer.append(el('h3', { textContent: 'Owner details' }), kv.children.length ? kv : el('p', { className: 'muted', textContent: 'Not filled in yet. Production adds these on a call with the owner.' }));
+  drawer.append(el('h3', { textContent: 'Owner details' }), kv.children.length ? kv : el('p', { className: 'muted', textContent: 'Not filled in yet. The Onboarding team adds these on a call with the owner.' }));
 
   const panel = isSpecialist(me.team) ? tasksOnlyPanel
     : { lead: leadPanel, requirements: requirementsPanel, deployment: deploymentPanel, trial: trialPanel, trial_ended: trialEndedPanel, print: printPanel, dispatch: dispatchPanel }[o.step];
@@ -90,7 +90,7 @@ export async function openDetail(id, me, onChange) {
   document.body.append(drawer);
 }
 
-// Startup and Enterprise: Production confirms payment (or the free trial) here; the order then goes to Requirements.
+// Every signup: the Onboarding team confirms payment (or the free trial) here.
 async function leadPanel({ o, id, act }) {
   const amt = el('input', { type: 'number', min: 0, value: PRICE[o.plan_choice] || '', placeholder: 'Amount paid (0 for trial)' });
   const ref = el('input', { type: 'text', placeholder: 'UPI or bank reference' });
@@ -173,7 +173,7 @@ async function printPanel({ o, id, files, act }) {
     el('button', { type: 'button', className: 'btn primary', textContent: 'Send to dispatch', onclick: () => act(() => rpc('advance_order', { p_order: id }), 'Sent to dispatch') })];
 }
 
-// Free trial: Deployment ends it at 100 customers (the 15-day end is automatic); Production records payment or closes it.
+// Free trial: Deployment ends it at 100 customers (the 15-day end is automatic); the Onboarding team records payment or closes it.
 function trialDecision({ o, id, act }) {
   const pkg = el('select', null, ...Object.keys(PRICE).map((p) => el('option', { value: p, textContent: PACKAGE_LABEL[p] })));
   const amt = el('input', { type: 'number', min: 1, value: PRICE.basic, placeholder: 'Amount paid' });
@@ -195,7 +195,7 @@ async function trialPanel(ctx) {
   const { o, id, act, me } = ctx;
   const out = [el('h3', { textContent: 'On trial' }),
     el('p', { className: 'muted', style: 'margin:0', textContent: o.trial_ends_at ? 'Trial ends on ' + new Date(o.trial_ends_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'long' }) + ', or at 100 customers.' : 'Basic features only, no stand.' })];
-  if (me.role === 'deployment' || me.role === 'admin') out.push(el('button', { type: 'button', className: 'btn', textContent: '100 customers reached — end trial', onclick: () => act(() => rpc('end_trial', { p_order: id }), 'Trial ended — Production will call the owner') }));
+  if (me.role === 'deployment' || me.role === 'admin') out.push(el('button', { type: 'button', className: 'btn', textContent: '100 customers reached — end trial', onclick: () => act(() => rpc('end_trial', { p_order: id }), 'Trial ended — the Onboarding team will call the owner') }));
   if (me.role === 'production' || me.role === 'admin') out.push(...trialDecision(ctx));
   return out;
 }

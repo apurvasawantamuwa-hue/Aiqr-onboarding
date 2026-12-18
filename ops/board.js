@@ -6,17 +6,17 @@ const me = await requireRole(['production', 'deployment', 'dispatch', 'admin']);
 const board = document.getElementById('board');
 const q = document.getElementById('q');
 mountShell(me, 'boards');
-const TITLE = { production: 'Production', deployment: 'Deployment', dispatch: 'Dispatch', admin: 'All boards' };
+const TITLE = { production: 'Onboarding', deployment: 'Deployment', dispatch: 'Dispatch', admin: 'All boards' };
 // Admin can look at the board as any team sees it (handy to walk through the flow); the database still shows admin everything.
 let view = { role: me.role, team: me.team };
 function setTitle() {
-  document.getElementById('title').textContent = view.role === 'deployment' && view.team ? 'Deployment: ' + TEAM_LABEL[view.team] : TITLE[view.role];
+  document.getElementById('title').textContent = view.team === 'support' ? TEAM_LABEL.support : view.role === 'deployment' && view.team ? 'Deployment: ' + TEAM_LABEL[view.team] : TITLE[view.role];
   if (view.role === 'admin') document.getElementById('sub').textContent = 'Every team\'s queue, overdue first';
   else if (me.role === 'admin') document.getElementById('sub').textContent = 'What this team sees';
 }
 if (me.role === 'admin') {
-  const VIEWS = [['admin', '', 'All boards'], ['production', '', 'Production'], ['deployment', 'mapping', 'Deployment: Mapping'],
-    ['deployment', 'whatsapp', 'Deployment: WhatsApp'], ['deployment', 'website', 'Deployment: Website'], ['dispatch', '', 'Dispatch']];
+  const VIEWS = [['admin', '', 'All boards'], ['production', '', 'Onboarding'], ['deployment', 'mapping', 'Deployment: Mapping'], ['deployment', 'meta', 'Deployment: Meta verification'],
+    ['deployment', 'whatsapp', 'Deployment: WhatsApp'], ['deployment', 'website', 'Deployment: Website'], ['deployment', 'support', 'Customer support'], ['dispatch', '', 'Dispatch']];
   const pick = el('select', { ariaLabel: 'View the board as', style: 'width:auto;flex:none' }, ...VIEWS.map(([r, t, label], i) => el('option', { value: i, textContent: 'View as: ' + label })));
   pick.onchange = () => { const [r, t] = VIEWS[pick.value]; view = { role: r, team: t || null }; setTitle(); paint(); };
   q.before(pick);

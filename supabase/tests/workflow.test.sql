@@ -67,7 +67,8 @@ select pg_temp.act('00000000-0000-0000-0000-0000000000c1');
 select pg_temp.raises($q$select advance_order('11111111-0000-0000-0000-000000000001')$q$, 'qr');
 reset role;
 insert into deploy_checks (order_id, key, done)
-select '11111111-0000-0000-0000-000000000001', k, true from unnest(array['store_created','content_added','rewards_set','requirements_applied','qr_tested']) k;
+select '11111111-0000-0000-0000-000000000001', k, true from unnest(array['store_created','content_added','rewards_set','requirements_applied','qr_tested',
+  'wa_meta_verified','wa_number_live','wa_pack_active','wa_templates']) k;
 insert into order_files (order_id, kind, path) values ('11111111-0000-0000-0000-000000000001', 'qr', 'x/qr.png'),
   ('11111111-0000-0000-0000-000000000001', 'stand_photo', 'x/stand.jpg');
 select pg_temp.act('00000000-0000-0000-0000-0000000000c1');
@@ -96,14 +97,17 @@ select pg_temp.act('00000000-0000-0000-0000-0000000000a1');
 select pg_temp.raises($q$select admin_move('11111111-0000-0000-0000-000000000001', 'print', '')$q$, 'a note is required');
 reset role;
 
--- Basic from the website: start_basic (service role only) puts it straight into Deployment with its details
+-- Basic from the website: start_basic (service role only) keeps its details; the Onboarding team confirms it into Deployment
 insert into orders (id, shop, phone, plan_choice, roi) values ('11111111-0000-0000-0000-000000000003', 'Basic Shop', '9876543212', 'basic', '{"plan":"basic"}');
 select pg_temp.act('00000000-0000-0000-0000-0000000000a1');
 select pg_temp.raises($q$select start_basic('11111111-0000-0000-0000-000000000003', '{}')$q$, 'permission denied');
 reset role;
 do $$ begin
   if char_length(start_basic('11111111-0000-0000-0000-000000000003', '{"name":"Ramesh","location":"https://maps.app.goo.gl/x","delivery_address":"12 MG Road","pincode":"411001"}')) <> 43 then raise exception 'FAIL: basic token'; end if;
-  if (select step from orders where id = '11111111-0000-0000-0000-000000000003') <> 'deployment' then raise exception 'FAIL: basic step'; end if;
+  if (select step from orders where id = '11111111-0000-0000-0000-000000000003') <> 'lead' then raise exception 'FAIL: basic waits for onboarding'; end if;
+  perform pg_temp.act('00000000-0000-0000-0000-0000000000b1');
+  if confirm_order('11111111-0000-0000-0000-000000000003', 5000, 'UPI1', false) <> 'deployment' then raise exception 'FAIL: basic step'; end if;
+  execute 'reset role';
   if (select package from orders where id = '11111111-0000-0000-0000-000000000003') <> 'basic' then raise exception 'FAIL: basic package'; end if;
   if (select data ->> 'business_name' from order_setup where order_id = '11111111-0000-0000-0000-000000000003') <> 'Basic Shop' then raise exception 'FAIL: basic setup'; end if;
   if (select missing_items('11111111-0000-0000-0000-000000000003')) @> array['location'] then raise exception 'FAIL: location still missing'; end if;

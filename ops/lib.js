@@ -11,15 +11,17 @@ const FIXED_LABELS = {
   requirements_applied: 'Production requirements applied', qr_tested: 'QR test scan done',
 };
 
-export const isSpecialist = (team) => team === 'whatsapp' || team === 'website';
+export const isSpecialist = (team) => !!team && team !== 'mapping';
 export function columnsFor(role, team) {
-  // Basic skips lead (it arrives complete from the website); Production confirms Startup and Enterprise and decides ended trials;
-  // Dispatch prints. WhatsApp and Website members follow their orders through every step until their tasks are done.
+  // Every signup starts with the Onboarding team (role 'production'), which also decides ended trials; Dispatch prints.
+  // Other Deployment teams follow their orders until their tasks are done; Customer support starts once the AIQR is set up.
+  if (role === 'deployment' && team === 'support') return ['trial', 'trial_ended', 'print', 'dispatch'];
   if (role === 'deployment' && isSpecialist(team)) return ['requirements', 'deployment', 'print', 'dispatch'];
   return ({ production: ['lead', 'requirements', 'trial', 'trial_ended'], deployment: ['deployment', 'trial'], dispatch: ['print', 'dispatch'],
     admin: ['lead', 'requirements', 'deployment', 'trial', 'trial_ended', 'print', 'dispatch'] })[role] || [];
 }
-export const TEAM_LABEL = { mapping: 'Mapping', whatsapp: 'WhatsApp', website: 'Website' };
+export const TEAM_LABEL = { mapping: 'Mapping', meta: 'Meta verification', whatsapp: 'WhatsApp', website: 'Website', support: 'Customer support' };
+export const ROLE_LABEL = { production: 'Onboarding team', deployment: 'Deployment', dispatch: 'Dispatch', onboarding: 'Insights', admin: 'Admin' };
 
 export function homeFor(role) {
   return ({ production: 'board.html', deployment: 'board.html', dispatch: 'board.html', admin: 'admin.html', onboarding: 'insights.html' })[role] || null;

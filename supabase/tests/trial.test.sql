@@ -30,12 +30,20 @@ insert into orders (id, shop, phone, plan_choice, roi) values
   ('66666666-0000-0000-0000-000000000003', 'Off Shop', '9876502003', 'trial', '{"plan":"basic"}'),
   ('66666666-0000-0000-0000-000000000004', 'Lead Shop', '9876502004', 'trial', '{"plan":"basic"}');
 
--- the website starts a trial: Basic features, straight to Deployment; one per phone
-do $$ begin
-  if char_length(start_basic('66666666-0000-0000-0000-000000000001',
-       '{"name":"Ravi","location":"https://maps.app.goo.gl/x","delivery_address":"12 MG Road","pincode":"411001"}', true)) <> 43 then raise exception 'FAIL: trial token'; end if;
-  if (select package || ':' || is_trial || ':' || trial_used || ':' || step from orders where id = '66666666-0000-0000-0000-000000000001')
-     <> 'basic:true:true:deployment' then raise exception 'FAIL: trial start state'; end if;
+-- the website asks for a trial: details kept, phone reserved, it waits as a lead for the Onboarding team
+do $$ declare tok text; begin
+  tok := start_basic('66666666-0000-0000-0000-000000000001',
+       '{"name":"Ravi","location":"https://maps.app.goo.gl/x","delivery_address":"12 MG Road","pincode":"411001"}', true);
+  if char_length(tok) <> 43 then raise exception 'FAIL: trial token'; end if;
+  if (select is_trial || ':' || trial_used || ':' || step from orders where id = '66666666-0000-0000-0000-000000000001')
+     <> 'false:true:lead' then raise exception 'FAIL: trial waits as lead'; end if;
+  perform pg_temp.act('00000000-0000-0000-0000-0000000000b1');
+  if confirm_order('66666666-0000-0000-0000-000000000001', 0, '', true) <> 'deployment' then raise exception 'FAIL: onboarding confirms trial'; end if;
+  execute 'reset role';
+  if (select package || ':' || is_trial || ':' || step from orders where id = '66666666-0000-0000-0000-000000000001')
+     <> 'basic:true:deployment' then raise exception 'FAIL: trial start state'; end if;
+  -- confirming keeps the website's upload code
+  if (select setup_token from orders where id = '66666666-0000-0000-0000-000000000001') <> tok then raise exception 'FAIL: upload code changed'; end if;
 end $$;
 select pg_temp.raises($q$select start_basic('66666666-0000-0000-0000-000000000002', '{}', true)$q$, 'trial already used');
 -- even a racing write cannot give one phone two trials
