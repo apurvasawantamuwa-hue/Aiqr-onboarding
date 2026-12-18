@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert';
-import { columnsFor, waitedLabel, sortCards, friendlyError, homeFor } from './lib.js';
+import { columnsFor, waitedLabel, sortCards, friendlyError, homeFor, filterCards } from './lib.js';
 
 test('columnsFor gives each role its own steps', () => {
-  assert.deepStrictEqual(columnsFor('production'), ['lead', 'requirements']);
-  assert.deepStrictEqual(columnsFor('deployment'), ['deployment']);
+  assert.deepStrictEqual(columnsFor('production'), ['lead', 'trial', 'trial_ended', 'requirements']);
+  assert.deepStrictEqual(columnsFor('deployment'), ['deployment', 'trial']);
+  assert.deepStrictEqual(columnsFor('deployment', 'mapping'), ['deployment', 'trial']);
+  assert.deepStrictEqual(columnsFor('deployment', 'whatsapp'), ['requirements', 'deployment', 'print', 'dispatch']);
   assert.deepStrictEqual(columnsFor('dispatch'), ['print', 'dispatch']);
-  assert.deepStrictEqual(columnsFor('admin'), ['lead', 'requirements', 'deployment', 'print', 'dispatch', 'live']);
+  assert.deepStrictEqual(columnsFor('admin'), ['lead', 'requirements', 'deployment', 'trial', 'trial_ended', 'print', 'dispatch']);
   assert.deepStrictEqual(columnsFor('onboarding'), []);
 });
 test('waitedLabel', () => {
@@ -26,6 +28,7 @@ test('friendlyError turns database errors into plain words', () => {
   const labels = { wa_proof: 'WhatsApp business proof (GST or registration)' };
   assert.strictEqual(friendlyError('missing: wa_proof,logo', labels), 'Still needed: WhatsApp business proof (GST or registration), Logo');
   assert.strictEqual(friendlyError('not your step'), 'This order is with another team now. Refresh the board.');
+  assert.strictEqual(friendlyError('trial production is off'), 'Free trials are switched off. Admin can switch them on in Settings.');
   assert.strictEqual(friendlyError('something odd'), 'something odd');
 });
 test('homeFor sends each role to its page', () => {
@@ -33,4 +36,20 @@ test('homeFor sends each role to its page', () => {
   assert.strictEqual(homeFor('admin'), 'admin.html');
   assert.strictEqual(homeFor('onboarding'), 'insights.html');
   assert.strictEqual(homeFor(null), null);
+});
+test('filterCards narrows the board by chip, package, team and search', () => {
+  const cards = [
+    { id: 'a', shop: 'Sai Jewellers', order_no: 'AQ-1', overdue: true, claimed_by: 'me', package: 'startup', is_trial: false, open_teams: ['whatsapp'] },
+    { id: 'b', shop: 'Om Hardware', order_no: 'AQ-2', overdue: false, claimed_by: null, package: 'basic', is_trial: false, open_teams: [] },
+    { id: 'c', shop: 'Mehta Mobile', order_no: 'AQ-3', overdue: false, claimed_by: 'x', package: 'basic', is_trial: true, open_teams: [] },
+  ];
+  const ids = (f) => filterCards(cards, { me: 'me', ...f }).map((c) => c.id);
+  assert.deepStrictEqual(ids({}), ['a', 'b', 'c']);
+  assert.deepStrictEqual(ids({ chip: 'mine' }), ['a']);
+  assert.deepStrictEqual(ids({ chip: 'unclaimed' }), ['b']);
+  assert.deepStrictEqual(ids({ chip: 'overdue' }), ['a']);
+  assert.deepStrictEqual(ids({ pkg: 'basic' }), ['b']);
+  assert.deepStrictEqual(ids({ pkg: 'trial' }), ['c']);
+  assert.deepStrictEqual(ids({ team: 'whatsapp' }), ['a']);
+  assert.deepStrictEqual(ids({ term: 'aq-2' }), ['b']);
 });

@@ -1,5 +1,5 @@
 // Admin view: today, all orders (confirm, move, cancel, invoice), settings, users, partners.
-import { requireRole, client, el, rpc, toast, waitedLabel, avatar, mountShell, setActive, STEP_LABEL, PACKAGE_LABEL, PRICE } from './lib.js';
+import { requireRole, client, el, rpc, toast, waitedLabel, avatar, mountShell, setActive, STEP_LABEL, PACKAGE_LABEL, TEAM_LABEL, PRICE } from './lib.js';
 import { openDetail } from './detail.js';
 import { SUPABASE_URL } from './config.js';
 
@@ -7,13 +7,16 @@ const me = await requireRole(['admin']);
 const sb = await client();
 const view = document.getElementById('view');
 mountShell(me, 'today');
-const STEPS = ['lead', 'requirements', 'deployment', 'print', 'dispatch', 'live', 'closed', 'cancelled'];
+const STEPS = ['lead', 'requirements', 'deployment', 'trial', 'trial_ended', 'print', 'dispatch', 'live', 'closed', 'cancelled'];
 let refreshList = () => {}; // set by the Orders tab so admin actions refresh the list behind the drawer
 const inr = (n) => '₹' + Number(n || 0).toLocaleString('en-IN');
 
 const TABS = { today, orders, settings, users, partners };
 const SUBS = { orders: 'Confirm, move, cancel and invoice', settings: 'Overdue limits, switches and requirements', users: 'Who can sign in, and their team', partners: 'Referral partners, print shops and sales links' };
-function show(name) {
+let params = new URLSearchParams(); // e.g. #orders?step=deployment from a board's "Show all"
+function show(hash) {
+  let [name, query] = hash.split('?');
+  params = new URLSearchParams(query || '');
   if (!TABS[name]) name = 'today';
   setActive(name);
   const h = new Date().getHours();
@@ -24,12 +27,12 @@ function show(name) {
 }
 window.addEventListener('hashchange', () => show(location.hash.slice(1)));
 
-const SHORT = { lead: 'NEW', requirements: 'REQ', deployment: 'DEP', print: 'PRT', dispatch: 'DSP', live: 'LIVE' };
+const SHORT = { lead: 'NEW', requirements: 'REQ', deployment: 'DEP', trial: 'TRL', trial_ended: 'END', print: 'PRT', dispatch: 'DSP', live: 'LIVE' };
 const withStep = (node, step) => { node.dataset.step = step; return node; };
 
 async function today() {
   const [{ data: all, error }, { data: cards }] = await Promise.all([
-    sb.from('orders').select('id, order_no, shop, city, step, package, created_at'),
+    sb.from('orders').select('id, order_no, shop, city, step, package, plan_choice, created_at'),
     sb.from('board_cards').select('*'),
   ]);
   if (error) throw new Error(error.message);
@@ -39,7 +42,7 @@ async function today() {
   const late = (s) => active.filter((c) => c.step === s && c.overdue).length;
   const leads = orders.filter((o) => o.step === 'lead').sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
   const newToday = orders.filter((o) => new Date(o.created_at) >= since).length;
-  const tile = (step, label, n, note) => withStep(el('a', { className: 'tile', href: step === 'lead' ? '#orders' : 'board.html' },
+  const tile = (step, label, n, note) => withStep(el('a', { className: 'tile', href: step === 'lead' || step === 'live' ? '#orders?step=' + step : 'board.html' },
     el('span', { textContent: label }), el('b', { textContent: n }), el('small', { textContent: note })), step);
   const lateNote = (s) => (late(s) ? late(s) + ' overdue' : 'On time');
   const overdue = active.filter((c) => c.overdue).sort((a, b) => b.waited_hours - a.waited_hours);
@@ -49,7 +52,9 @@ async function today() {
   view.replaceChildren(
     el('div', { className: 'tiles' },
       tile('lead', 'Leads to confirm', leads.length, newToday ? newToday + ' new today' : 'No new leads today'),
-      ...['requirements', 'deployment', 'print', 'dispatch'].map((s) => tile(s, STEP_LABEL[s], count(s), lateNote(s))),
+      ...['requirements', 'deployment'].map((s) => tile(s, STEP_LABEL[s], count(s), lateNote(s))),
+      tile('trial', 'On trial', count('trial'), count('trial_ended') ? count('trial_ended') + ' ended, to call' : 'None ended'),
+      ...['print', 'dispatch'].map((s) => tile(s, STEP_LABEL[s], count(s), lateNote(s))),
       tile('live', 'Live', count('live'), 'Stands on counters')),
     el('div', { className: 'grid2' },
       el('div', { style: 'display:grid;gap:18px' },
@@ -59,7 +64,7 @@ async function today() {
             : el('div', { className: 'calm', textContent: 'Nothing overdue. Every order is on time.' })),
         el('div', { className: 'panel' }, el('h2', null, 'Leads to confirm', leads.length ? el('span', { className: 'tag', textContent: leads.length }) : null),
           leads.length ? el('div', { className: 'rows' }, ...leads.slice(0, 8).map((o) => orow(o, `${o.order_no}${o.city ? ' · ' + o.city : ''}`,
-            el('span', { className: 'tag plain', textContent: PACKAGE_LABEL[o.package] || 'No package yet' }), el('span', { className: 'btn small', textContent: 'Open' }))))
+            el('span', { className: 'tag plain', textContent: PACKAGE_LABEL[o.package] || (o.plan_choice === 'trial' ? 'Free trial' : PACKAGE_LABEL[o.plan_choice]) || 'No package yet' }), el('span', { className: 'btn small', textContent: 'Open' }))))
             : el('p', { className: 'muted', style: 'margin:0', textContent: 'No leads waiting. Startup and Enterprise signups land here for Production to confirm; Basic goes straight to Deployment.' }))),
       el('div', { style: 'display:grid;gap:18px' }, trend(orders), load(active))));
 }
@@ -88,8 +93,8 @@ function trend(orders) {
 
 // Open work per team as a ring.
 function load(active) {
-  const teams = [['Production', 'requirements', active.filter((c) => c.step === 'lead' || c.step === 'requirements').length],
-    ['Deployment', 'deployment', active.filter((c) => c.step === 'deployment').length], ['Dispatch', 'dispatch', active.filter((c) => c.step === 'print' || c.step === 'dispatch').length]];
+  const teams = [['Production', 'requirements', active.filter((c) => ['lead', 'trial_ended', 'requirements'].includes(c.step)).length],
+    ['Deployment', 'deployment', active.filter((c) => c.step === 'deployment' || c.step === 'trial').length], ['Dispatch', 'dispatch', active.filter((c) => c.step === 'print' || c.step === 'dispatch').length]];
   const total = teams.reduce((a, t) => a + t[2], 0), C = 2 * Math.PI * 42;
   let off = 0;
   const arcs = teams.map(([, step, n]) => { const len = total ? (n / total) * C : 0; const s = `<circle cx="56" cy="56" r="42" fill="none" stroke="var(--c-${step})" stroke-width="14" stroke-dasharray="${len} ${C - len}" stroke-dashoffset="${-off}" transform="rotate(-90 56 56)"/>`; off += len; return s; }).join('');
@@ -115,22 +120,32 @@ async function orders() {
     pkg: el('select', null, el('option', { value: '', textContent: 'All packages' }), ...Object.keys(PRICE).map((p) => el('option', { value: p, textContent: PACKAGE_LABEL[p] }))),
     q: el('input', { type: 'text', placeholder: 'Shop, phone or order no.' }) };
   Object.values(f).forEach((x) => x.setAttribute('aria-label', x.placeholder || 'Filter'));
+  if (params.get('step')) f.step.value = params.get('step');
   const out = el('div');
+  const PAGE = 50;
+  let page = 0;
+  const pager = el('div', { style: 'display:flex;gap:10px;align-items:center;justify-content:flex-end;margin-top:14px' });
   const run = async () => {
-    let query = sb.from('admin_orders').select('id, order_no, shop, phone, city, plan_choice, package, step, source, created_at').order('created_at', { ascending: false }).limit(300);
+    let query = sb.from('admin_orders').select('id, order_no, shop, phone, city, plan_choice, package, step, source, created_at', { count: 'exact' })
+      .order('created_at', { ascending: false }).range(page * PAGE, page * PAGE + PAGE - 1);
     if (f.step.value) query = query.eq('step', f.step.value);
     if (f.pkg.value) query = query.eq('package', f.pkg.value);
     const term = f.q.value.trim().replace(/[%,()]/g, '');
     if (term) query = query.or(`shop.ilike.%${term}%,phone.ilike.%${term}%,order_no.ilike.%${term}%`);
-    const { data, error } = await query;
+    const { data, error, count } = await query;
     if (error) return toast(error.message, true);
+    const pages = Math.max(1, Math.ceil((count || 0) / PAGE));
+    pager.replaceChildren(el('span', { className: 'muted', textContent: count ? `${page * PAGE + 1}–${page * PAGE + data.length} of ${count} orders` : 'No orders match' }),
+      el('button', { type: 'button', className: 'btn small', textContent: 'Previous', disabled: page === 0, onclick: () => { page--; run(); } }),
+      el('button', { type: 'button', className: 'btn small', textContent: 'Next', disabled: page >= pages - 1, onclick: () => { page++; run(); } }));
     out.replaceChildren(table(['Order', 'Shop', 'City', 'Choice', 'Step', 'Source', 'Signed up'],
       data.map((o) => [o.order_no, o.shop, o.city, o.plan_choice, withStep(el('span', { className: 'tag step', textContent: STEP_LABEL[o.step] || o.step }), o.step), o.source || '—', new Date(o.created_at).toLocaleDateString('en-IN')]), data.map((o) => o.id)));
   };
   refreshList = run;
-  Object.values(f).forEach((x) => { x.onchange = run; });
-  f.q.oninput = () => { clearTimeout(f.q.t); f.q.t = setTimeout(run, 300); };
-  view.replaceChildren(el('div', { className: 'filters' }, f.step, f.pkg, f.q), out);
+  const first = () => { page = 0; run(); }; // a new filter starts again at page 1
+  Object.values(f).forEach((x) => { x.onchange = first; });
+  f.q.oninput = () => { clearTimeout(f.q.t); f.q.t = setTimeout(first, 300); };
+  view.replaceChildren(el('div', { className: 'filters' }, f.step, f.pkg, f.q), out, pager);
   run();
 }
 
@@ -194,7 +209,7 @@ async function settings() {
     e ? toast(e.message, true) : toast('Settings saved');
   };
   view.replaceChildren(el('div', { className: 'narrow', style: 'margin:0;max-width:640px' },
-    el('label', { className: 'check' }, trial, 'Start production for free-trial owners (before payment)'),
+    el('label', { className: 'check' }, trial, 'Free trials on: trial signups go straight to Deployment (no stand until they pay). Off: they wait as leads for Production.'),
     el('h3', { textContent: 'Company (for invoices)' }), ...company.map((c) => c[2]),
     el('h3', { textContent: 'Time limits' }), ...limits.map((c) => c[2]),
     el('h3', { textContent: 'Commission' }), ...pct.map((c) => c[2]),
@@ -204,7 +219,7 @@ async function settings() {
 }
 
 async function users() {
-  const { data } = await sb.from('staff').select('user_id, name, role, active').order('role');
+  const { data } = await sb.from('staff').select('user_id, name, role, team, active').order('role');
   const email = el('input', { type: 'email', placeholder: 'Email' });
   const name = el('input', { type: 'text', placeholder: 'Name' });
   const role = el('select', null, ...['production', 'deployment', 'dispatch', 'onboarding', 'admin'].map((r) => el('option', { value: r, textContent: r })));
@@ -220,13 +235,17 @@ async function users() {
   const rows = (data || []).map((u) => {
     const sel = el('select', null, ...['production', 'deployment', 'dispatch', 'onboarding', 'admin'].map((r) => el('option', { value: r, textContent: r, selected: r === u.role })));
     const act = el('input', { type: 'checkbox', checked: u.active });
-    const upd = () => sb.from('staff').update({ role: sel.value, active: act.checked }).eq('user_id', u.user_id).then(({ error }) => error ? toast(error.message, true) : toast('Saved'));
-    sel.onchange = upd; act.onchange = upd;
-    sel.setAttribute('aria-label', 'Role for ' + u.name);
-    return [u.name, sel, el('label', { className: 'check' }, act, 'active')];
+    // team only matters in Deployment: Mapping (default), WhatsApp operations or Website
+    const team = el('select', { disabled: u.role !== 'deployment' }, el('option', { value: '', textContent: '—' }),
+      ...Object.entries(TEAM_LABEL).map(([k, t]) => el('option', { value: k, textContent: t, selected: k === u.team })));
+    const upd = () => sb.from('staff').update({ role: sel.value, team: sel.value === 'deployment' ? team.value || 'mapping' : null, active: act.checked }).eq('user_id', u.user_id)
+      .then(({ error }) => error ? toast(error.message, true) : (toast('Saved'), users()));
+    sel.onchange = upd; act.onchange = upd; team.onchange = upd;
+    sel.setAttribute('aria-label', 'Role for ' + u.name); team.setAttribute('aria-label', 'Deployment team for ' + u.name);
+    return [u.name, sel, team, el('label', { className: 'check' }, act, 'active')];
   });
   view.replaceChildren(el('div', { className: 'filters' }, email, name, role, el('button', { type: 'button', className: 'btn primary', textContent: 'Invite', onclick: invite })),
-    table(['Name', 'Role', 'Status'], rows));
+    table(['Name', 'Role', 'Deployment team', 'Status'], rows));
 }
 
 async function partners() {

@@ -1,6 +1,6 @@
 // Shared code for the AIQR operations pages. Pure helpers first (tested in Node), Supabase helpers after.
 export const PRICE = { basic: 5000, startup: 10000, enterprise: 25000 };
-export const STEP_LABEL = { lead: 'New lead', requirements: 'Requirements', deployment: 'Deployment', print: 'Print queue', dispatch: 'Dispatch', live: 'Live', closed: 'Closed', cancelled: 'Cancelled' };
+export const STEP_LABEL = { lead: 'New lead', requirements: 'Requirements', deployment: 'Deployment', trial: 'On trial', trial_ended: 'Trial ended', print: 'Print queue', dispatch: 'Dispatch', live: 'Live', closed: 'Closed', cancelled: 'Cancelled' };
 export const PACKAGE_LABEL = { basic: 'Basic ₹5,000', startup: 'Startup ₹10,000', enterprise: 'Enterprise ₹25,000' };
 const FIXED_LABELS = {
   name: 'Owner name', business_name: 'Business name', location: 'Location (Google Maps link)', logo: 'Logo', delivery_address: 'Delivery address',
@@ -11,11 +11,15 @@ const FIXED_LABELS = {
   requirements_applied: 'Production requirements applied', qr_tested: 'QR test scan done',
 };
 
-export function columnsFor(role) {
-  // Basic skips lead (it arrives complete from the website); Production confirms Startup and Enterprise; Dispatch prints.
-  return ({ production: ['lead', 'requirements'], deployment: ['deployment'], dispatch: ['print', 'dispatch'],
-    admin: ['lead', 'requirements', 'deployment', 'print', 'dispatch', 'live'] })[role] || [];
+export const isSpecialist = (team) => team === 'whatsapp' || team === 'website';
+export function columnsFor(role, team) {
+  // Basic skips lead (it arrives complete from the website); Production confirms Startup and Enterprise and decides ended trials;
+  // Dispatch prints. WhatsApp and Website members follow their orders through every step until their tasks are done.
+  if (role === 'deployment' && isSpecialist(team)) return ['requirements', 'deployment', 'print', 'dispatch'];
+  return ({ production: ['lead', 'trial', 'trial_ended', 'requirements'], deployment: ['deployment', 'trial'], dispatch: ['print', 'dispatch'],
+    admin: ['lead', 'requirements', 'deployment', 'trial', 'trial_ended', 'print', 'dispatch'] })[role] || [];
 }
+export const TEAM_LABEL = { mapping: 'Mapping', whatsapp: 'WhatsApp', website: 'Website' };
 
 export function homeFor(role) {
   return ({ production: 'board.html', deployment: 'board.html', dispatch: 'board.html', admin: 'admin.html', onboarding: 'insights.html' })[role] || null;
@@ -33,6 +37,15 @@ export function sortCards(cards) {
   return cards.slice().sort((a, b) => (b.overdue - a.overdue) || (new Date(a.step_entered_at) - new Date(b.step_entered_at)));
 }
 
+// Board filters. chip: all | mine | unclaimed | overdue; pkg: a package or 'trial'; team: a specialist team.
+export function filterCards(cards, { term = '', chip = 'all', pkg = '', team = null, me = null } = {}) {
+  const t = term.trim().toLowerCase();
+  return cards.filter((c) => (!t || c.shop.toLowerCase().includes(t) || c.order_no.toLowerCase().includes(t))
+    && (chip !== 'mine' || c.claimed_by === me) && (chip !== 'unclaimed' || !c.claimed_by) && (chip !== 'overdue' || c.overdue)
+    && (!pkg || (pkg === 'trial' ? c.is_trial : !c.is_trial && c.package === pkg))
+    && (!team || (c.open_teams || []).includes(team)));
+}
+
 export function labelFor(key, labels = {}) { return labels[key] || FIXED_LABELS[key] || key; }
 
 export function friendlyError(message, labels = {}) {
@@ -41,6 +54,7 @@ export function friendlyError(message, labels = {}) {
     const keys = m.slice(m.indexOf('missing:') + 8).trim().split(',').filter(Boolean);
     return 'Still needed: ' + keys.map((k) => labelFor(k.trim(), labels)).join(', ');
   }
+  if (m.includes('trial production is off')) return 'Free trials are switched off. Admin can switch them on in Settings.';
   if (m.includes('not your step')) return 'This order is with another team now. Refresh the board.';
   return m;
 }
@@ -63,7 +77,7 @@ export async function myStaff() {
   const sb = await client();
   const { data: { user } } = await sb.auth.getUser();
   if (!user) return null;
-  const { data } = await sb.from('staff').select('name, role, active').eq('user_id', user.id).maybeSingle();
+  const { data } = await sb.from('staff').select('name, role, team, active').eq('user_id', user.id).maybeSingle();
   return data && data.active ? { ...data, id: user.id, email: user.email } : { id: user.id, email: user.email, role: null };
 }
 // Every ops page except sign-in: send people without the right role back to sign-in.
@@ -75,8 +89,9 @@ export async function requireRole(roles) {
 let _labels;
 export async function requirementLabels() {
   if (_labels) return _labels;
-  const { data } = await (await client()).from('requirement_defs').select('key, label');
-  _labels = Object.fromEntries((data || []).map((d) => [d.key, d.label]));
+  const sb = await client();
+  const [{ data }, { data: tasks }] = await Promise.all([sb.from('requirement_defs').select('key, label'), sb.from('deploy_defs').select('key, label')]);
+  _labels = Object.fromEntries([...(tasks || []), ...(data || [])].map((d) => [d.key, d.label]));
   return _labels;
 }
 export async function rpc(name, args) {

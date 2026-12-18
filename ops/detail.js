@@ -1,10 +1,9 @@
 // The order panel used by the team boards and the admin view.
-import { client, el, rpc, toast, fileUrl, uploadFile, requirementLabels, labelFor, columnsFor, PACKAGE_LABEL, STEP_LABEL, PRICE } from './lib.js';
+import { client, el, rpc, toast, fileUrl, uploadFile, requirementLabels, labelFor, columnsFor, isSpecialist, PACKAGE_LABEL, STEP_LABEL, TEAM_LABEL, PRICE } from './lib.js';
 
 const SETUP_KEYS = ['name', 'business_name', 'location', 'logo', 'delivery_address', 'pincode', 'social_links', 'youtube', 'google_reviews', 'website', 'catalogue', 'menu', 'banner'];
 const FILE_KEYS = ['logo', 'catalogue', 'menu', 'banner'];
 const REQUIRED = ['name', 'business_name', 'location', 'logo', 'delivery_address', 'pincode']; // the step gate in 0002_rules.sql
-const CHECKS = ['store_created', 'content_added', 'rewards_set', 'requirements_applied', 'qr_tested'];
 let drawer;
 
 export function closeDetail() { if (drawer) { drawer.remove(); drawer = null; } }
@@ -21,7 +20,7 @@ export async function openDetail(id, me, onChange) {
   const sb = await client();
   const [{ data: o }, { data: setup }, { data: files }, { data: hist }] = await Promise.all([
     // phone and payment are not readable by teams; phone comes from order_phone() below
-    sb.from('orders').select('id, order_no, shop, owner_name, city, lang, plan_choice, package, is_trial, step, source, claimed_by, step_entered_at, payment_status, live_at, courier, tracking_no, store_link').eq('id', id).maybeSingle(),
+    sb.from('orders').select('id, order_no, shop, owner_name, city, lang, plan_choice, package, is_trial, step, source, claimed_by, step_entered_at, payment_status, live_at, courier, tracking_no, store_link, trial_ends_at').eq('id', id).maybeSingle(),
     sb.from('order_setup').select('data').eq('order_id', id).maybeSingle(),
     sb.from('order_files').select('kind, path, at').eq('order_id', id).order('at'),
     sb.from('order_history').select('from_step, to_step, note, at').eq('order_id', id).order('at'),
@@ -35,14 +34,14 @@ export async function openDetail(id, me, onChange) {
   drawer = el('aside', { className: 'drawer', role: 'dialog', ariaLabel: 'Order ' + o.order_no });
   const head = el('div', { style: 'display:flex;justify-content:space-between;gap:8px;align-items:start' },
     el('div', null, el('h2', { textContent: o.shop }),
-      el('div', { className: 'muted', textContent: `${o.order_no} · ${PACKAGE_LABEL[o.package] || o.plan_choice}${o.is_trial ? ' · trial' : ''} · ${STEP_LABEL[o.step] || o.step}` })),
+      el('div', { className: 'muted', textContent: `${o.order_no} · ${o.is_trial ? 'Free trial' : PACKAGE_LABEL[o.package] || o.plan_choice} · ${STEP_LABEL[o.step] || o.step}` })),
     el('button', { type: 'button', className: 'btn small', textContent: 'Close', onclick: closeDetail }));
   drawer.append(head);
   if (!o.claimed_by && me.role !== 'admin') drawer.append(el('button', { type: 'button', className: 'btn', textContent: 'Claim this order', onclick: () => act(() => rpc('claim_order', { p_order: id }), 'Claimed') }));
 
   // owner details: the website asks only for basics, so the team fills the rest here (on a call with the owner)
-  const canAct = columnsFor(me.role).includes(o.step);
-  const editable = canAct && ['requirements', 'deployment'].includes(o.step);
+  const canAct = columnsFor(me.role, me.team).includes(o.step);
+  const editable = canAct && !isSpecialist(me.team) && ['requirements', 'deployment'].includes(o.step);
   const saveSetup = (k, v) => act(async () => {
     const { error } = await sb.from('order_setup').update({ data: { ...data, [k]: v } }).eq('order_id', id);
     if (error) throw new Error(error.message);
@@ -76,9 +75,10 @@ export async function openDetail(id, me, onChange) {
   if (o.phone) kv.append(el('dt', { textContent: 'Phone' }), el('dd', null, o.phone, copyBtn(o.phone)));
   drawer.append(el('h3', { textContent: 'Owner details' }), kv.children.length ? kv : el('p', { className: 'muted', textContent: 'Not filled in yet. Production adds these on a call with the owner.' }));
 
-  const panel = { lead: leadPanel, requirements: requirementsPanel, deployment: deploymentPanel, print: printPanel, dispatch: dispatchPanel }[o.step];
+  const panel = isSpecialist(me.team) ? tasksOnlyPanel
+    : { lead: leadPanel, requirements: requirementsPanel, deployment: deploymentPanel, trial: trialPanel, trial_ended: trialEndedPanel, print: printPanel, dispatch: dispatchPanel }[o.step];
   if (panel && canAct) {
-    drawer.append(...await panel({ o, id, sb, labels, files: files || [], act }));
+    drawer.append(...await panel({ o, id, sb, labels, files: files || [], act, me }));
   }
 
   drawer.append(el('h3', { textContent: 'Files' }), files && files.length
@@ -130,21 +130,32 @@ async function requirementsPanel({ o, id, sb, labels, act }) {
     el('button', { type: 'button', className: 'btn primary', textContent: 'Send to deployment', onclick: () => act(() => rpc('advance_order', { p_order: id }), 'Sent to deployment') })];
 }
 
-async function deploymentPanel({ o, id, sb, files, act }) {
-  const { data: checks } = await sb.from('deploy_checks').select('key, done').eq('order_id', id);
-  const done = Object.fromEntries((checks || []).map((c) => [c.key, c.done]));
-  const boxes = CHECKS.map((k) => {
-    const cb = el('input', { type: 'checkbox', checked: !!done[k] });
-    cb.onchange = () => act(() => sb.from('deploy_checks').upsert({ order_id: id, key: k, done: cb.checked }).then(({ error }) => { if (error) throw new Error(error.message); }));
-    return el('label', { className: 'check' }, cb, labelFor(k));
-  });
+// Task checklist grouped by team (Mapping, WhatsApp, Website). Each person ticks only their own team's tasks; admin ticks any.
+async function taskList({ o, id, sb, act, me }, onlyTeam) {
+  const tasks = (await rpc('order_tasks', { p_order: id })).filter((t) => !onlyTeam || t.team === onlyTeam);
+  const mine = (t) => me.role === 'admin' || (me.role === 'deployment' && t.team === (me.team || 'mapping') && (t.team !== 'mapping' || o.step === 'deployment'));
+  const teams = [...new Set(tasks.map((t) => t.team))];
+  return teams.flatMap((team) => [el('h3', { textContent: TEAM_LABEL[team] + ' tasks' }), ...tasks.filter((t) => t.team === team).map((t) => {
+    const cb = el('input', { type: 'checkbox', checked: t.done, disabled: !mine(t) });
+    cb.onchange = () => act(() => sb.from('deploy_checks').upsert({ order_id: id, key: t.key, done: cb.checked }).then(({ error }) => { if (error) throw new Error(error.message); }));
+    return el('label', { className: 'check' }, cb, t.label);
+  })]);
+}
+
+async function tasksOnlyPanel(ctx) {
+  return [el('p', { className: 'muted', style: 'margin:0', textContent: 'Tick each task as you finish it. The stand can go Live only when every task is done.' }), ...await taskList(ctx, ctx.me.team)];
+}
+
+async function deploymentPanel(ctx) {
+  const { o, id, files, act } = ctx;
+  const boxes = await taskList(ctx);
   const link = el('input', { type: 'url', value: o.store_link || '', placeholder: 'https://…' });
   link.setAttribute('aria-label', 'Store link');
   link.onchange = () => act(() => rpc('set_store_link', { p_order: id, p_link: link.value }), 'Store link saved');
   const qr = el('input', { type: 'file', accept: '.png,.pdf' });
   qr.onchange = () => qr.files[0] && act(() => uploadFile(id, 'qr', qr.files[0]), 'QR file uploaded');
   const hasQr = files.some((f) => f.kind === 'qr');
-  return [el('h3', { textContent: 'Deployment checklist' }), ...boxes,
+  return [...boxes,
     el('label', null, 'Store page link', link),
     el('label', null, hasQr ? 'QR file (uploaded — upload again to replace)' : 'QR file (PNG or PDF)', qr),
     el('button', { type: 'button', className: 'btn primary', textContent: 'Send to print', onclick: () => act(() => rpc('advance_order', { p_order: id }), 'Sent to the print queue') })];
@@ -159,6 +170,37 @@ async function printPanel({ o, id, files, act }) {
     qr ? el('div', null, 'QR file: ', await linkTo(qr.path, 'download')) : el('p', { className: 'err', textContent: 'No QR file yet. Ask deployment.' }),
     el('label', null, 'Photo of the finished stand', photo),
     el('button', { type: 'button', className: 'btn primary', textContent: 'Send to dispatch', onclick: () => act(() => rpc('advance_order', { p_order: id }), 'Sent to dispatch') })];
+}
+
+// Free trial: Deployment ends it at 100 customers (the 15-day end is automatic); Production records payment or closes it.
+function trialDecision({ o, id, act }) {
+  const pkg = el('select', null, ...Object.keys(PRICE).map((p) => el('option', { value: p, textContent: PACKAGE_LABEL[p] })));
+  const amt = el('input', { type: 'number', min: 1, value: PRICE.basic, placeholder: 'Amount paid' });
+  const ref = el('input', { type: 'text', placeholder: 'UPI or bank reference' });
+  pkg.onchange = () => { amt.value = PRICE[pkg.value]; };
+  [[pkg, 'Package'], [amt, 'Amount paid'], [ref, 'Payment reference']].forEach(([x, l]) => x.setAttribute('aria-label', l));
+  return [el('h3', { textContent: 'Owner paid?' }),
+    el('div', { style: 'display:grid;gap:10px' }, pkg, amt, ref,
+      el('button', { type: 'button', className: 'btn primary', textContent: 'Record payment', onclick: () => act(async () => {
+        const step = await rpc('record_trial_payment', { p_order: id, p_package: pkg.value, p_amount: Number(amt.value) || 0, p_ref: ref.value });
+        toast('Paid — now in ' + (STEP_LABEL[step] || step));
+      }) }),
+      el('button', { type: 'button', className: 'btn', textContent: 'Did not pay — close the trial', onclick: () => {
+        if (confirm(`Close ${o.shop}'s trial as not paid? Their AIQR is switched off.`)) act(() => rpc('close_trial_unpaid', { p_order: id }), 'Trial closed');
+      } }))];
+}
+
+async function trialPanel(ctx) {
+  const { o, id, act, me } = ctx;
+  const out = [el('h3', { textContent: 'On trial' }),
+    el('p', { className: 'muted', style: 'margin:0', textContent: o.trial_ends_at ? 'Trial ends on ' + new Date(o.trial_ends_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'long' }) + ', or at 100 customers.' : 'Basic features only, no stand.' })];
+  if (me.role === 'deployment' || me.role === 'admin') out.push(el('button', { type: 'button', className: 'btn', textContent: '100 customers reached — end trial', onclick: () => act(() => rpc('end_trial', { p_order: id }), 'Trial ended — Production will call the owner') }));
+  if (me.role === 'production' || me.role === 'admin') out.push(...trialDecision(ctx));
+  return out;
+}
+
+async function trialEndedPanel(ctx) {
+  return [el('p', { className: 'muted', style: 'margin:0', textContent: 'The trial is over. Call the owner, then record the payment or close it.' }), ...trialDecision(ctx)];
 }
 
 async function dispatchPanel({ o, id, act }) {

@@ -13,6 +13,8 @@
   --c-deployment: #2563EB; --s-deployment: #DBEAFE; --t-deployment: #1E40AF; --g-deployment: linear-gradient(135deg, #1D4ED8, #60A5FA);
   --c-print: #7C3AED; --s-print: #EDE9FE; --t-print: #5B21B6; --g-print: linear-gradient(135deg, #6D28D9, #A78BFA);
   --c-dispatch: #059669; --s-dispatch: #D1FAE5; --t-dispatch: #065F46; --g-dispatch: linear-gradient(135deg, #047857, #34D399);
+  --c-trial: #D97706; --s-trial: #FEF3C7; --t-trial: #92400E; --g-trial: linear-gradient(135deg, #B45309, #FBBF24);
+  --c-trial_ended: #DC2626; --s-trial_ended: #FEE2E2; --t-trial_ended: #991B1B; --g-trial_ended: linear-gradient(135deg, #B91C1C, #F87171);
   --c-live: #0891B2; --s-live: #CFFAFE; --t-live: #155E75; --g-live: linear-gradient(135deg, #0E7490, #22D3EE);
   /* old names, still used by the owner setup page */
   --panel: var(--surface); --card: var(--surface); --gold: var(--brand); --gold-2: var(--brand-deep);
@@ -96,6 +98,8 @@ label { display: grid; gap: 6px; font-size: 13px; color: var(--muted); font-weig
 [data-step="deployment"] { --c: var(--c-deployment); --s: var(--s-deployment); --t: var(--t-deployment); --g: var(--g-deployment); }
 [data-step="print"] { --c: var(--c-print); --s: var(--s-print); --t: var(--t-print); --g: var(--g-print); }
 [data-step="dispatch"] { --c: var(--c-dispatch); --s: var(--s-dispatch); --t: var(--t-dispatch); --g: var(--g-dispatch); }
+[data-step="trial"] { --c: var(--c-trial); --s: var(--s-trial); --t: var(--t-trial); --g: var(--g-trial); }
+[data-step="trial_ended"] { --c: var(--c-trial_ended); --s: var(--s-trial_ended); --t: var(--t-trial_ended); --g: var(--g-trial_ended); }
 [data-step="live"] { --c: var(--c-live); --s: var(--s-live); --t: var(--t-live); --g: var(--g-live); }
 
 /* ---------- team board ---------- */
