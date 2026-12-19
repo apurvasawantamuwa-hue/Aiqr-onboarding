@@ -1,49 +1,63 @@
-# Backend changes for the free trial and Deployment teams (for the frontend developer)
+# Ops back end: steps, teams, free trial and Rs 199 stand (for the frontend developer)
 
-Migration: `supabase/migrations/0011_trial_and_teams.sql` (schema `aiqr`). Design: `docs/superpowers/specs/2026-12-17-trial-and-deployment-teams-design.md`.
+Schema `aiqr`. Migrations: `0011_trial_and_teams.sql`, `0012_onboarding_first_meta_support.sql`, `0013_trial_stand.sql`, `0014_trial_stand_conversion.sql` (all live). Last updated 19 Dec 2026.
+
+## What changed since 17 Dec
+
+1. **Every signup waits for the Onboarding team first.** Basic and free-trial signups from the website no longer go straight to Deployment; they stay at `lead` until the Onboarding team confirms them. On screens, call the `production` role "Onboarding team" (the `onboarding` role is the Insights-only login).
+2. **Two new teams:** Meta verification (`meta`) and Customer support (`support`). Print now also waits for Meta and WhatsApp.
+3. **Optional Rs 199 stand for trial owners**, shipped with the AIQR print stuck on it. If that owner later pays for Basic, the order skips Print.
 
 ## Staff teams
 
-- `staff.team`: `'mapping'`, `'whatsapp'`, `'website'` or null. Only meaningful for role `deployment`. Admin sets it by updating the `staff` row (same as role and active today).
-- A Deployment member with no team behaves as Mapping.
-- `staff_team()` returns the signed-in member's team.
+- `staff.team`: `'mapping'`, `'meta'`, `'whatsapp'`, `'website'`, `'support'` or null. Only meaningful for role `deployment`. Admin sets it by updating the `staff` row.
+- A Deployment member with no team behaves as Mapping. `staff_team()` returns the signed-in member's team.
 
 ## Steps and boards
 
-- New steps: `trial` (On trial) and `trial_ended` (Trial ended).
-- Production board: `lead` (New lead), `trial_ended` (Trial ended), `requirements`.
-- Deployment board, Mapping or no team: `deployment`, `trial` (On trial).
-- WhatsApp and Website members: every order with an open task for their team, at any step (it can already be in Print or Dispatch).
-- Dispatch: `print`, `dispatch`. Admin: everything.
-- `board_cards` new columns (last): `open_teams text[]` (teams with open tasks, for example `{whatsapp}`) and `trial_ends_at` (show "9 days left" on On trial cards).
+- Steps: `lead`, `requirements`, `deployment`, `trial`, `trial_ended`, `print`, `dispatch`, `live`, `closed`, `cancelled`.
+- Onboarding team (`production`): `lead`, `requirements`, `trial` (to record payment), `trial_ended`.
+- Mapping (or no team): `deployment`, `trial`.
+- Meta, WhatsApp and Website: every order with an open task for their team, from `requirements` to `dispatch`.
+- Customer support: orders with an open support task at `trial`, `trial_ended`, `print` or `dispatch`; never while still in Deployment.
+- Dispatch: `print`, `dispatch`, plus `trial` and `trial_ended` orders whose Rs 199 stand is bought and not yet shipped.
+- Admin: everything. When admin views the board as Dispatch, hide trial cards unless `stand_due` (the database does this for real Dispatch users).
+- `board_cards` columns added at the end: `open_teams text[]`, `trial_ends_at`, `stand_due boolean` (show a "Trial stand to ship" tag).
 
-## Deployment checklist (order drawer)
+## Team checklists (order drawer)
 
 - `rpc('order_tasks', { p_order })` returns `{ team, key, label, done }` rows in display order. Group them by team.
-- Tick a task: upsert `deploy_checks { order_id, key, done }`. The database allows each member only their own team's tasks (admin all); Mapping tasks only while the order is in Deployment.
-- Task lists come from the `deploy_defs` table: Basic = Mapping; Startup = Mapping + WhatsApp; Enterprise = Mapping + WhatsApp + Website. Trials also get Mapping's `qr_sent` ("QR sent to owner on WhatsApp").
-- `advance_order` from Deployment needs only Mapping tasks; Dispatch to Live also needs every WhatsApp and Website task. The error text lists missing keys, for example `missing: wa_pack_active`.
+- Tick a task: upsert `deploy_checks { order_id, key, done }`. The database allows each member only their own team's tasks (admin all), and only at the steps their team works (Mapping only in Deployment).
+- Task lists (`deploy_defs`): Basic = Mapping + Customer support; Startup = Mapping + Meta + WhatsApp + Customer support; Enterprise adds Website. Trials get the Basic lists plus Mapping's `qr_sent` ("QR sent to owner on WhatsApp").
+- Meta has one task, `wa_meta_verified`. Customer support has `cs_tutorial_sent` ("Tutorial video sent to the owner") and `cs_owner_ready` ("Owner can use AIQR (call done if they asked for one)"). Mapping's `rewards_set` now reads "Scratch card offers set (what the owner wants on the card)".
+- `advance_order` gates (the error lists the missing keys, for example `missing: wa_meta_verified`):
+  - Deployment to Print: all Mapping, Meta and WhatsApp tasks.
+  - Dispatch to Live: every other open task (Website, Customer support).
 
-## Trial actions (all `rpc`, each returns an error message as text when refused)
+## Order and trial actions (all `rpc`; when refused, the error message is plain text)
 
 | Function | Who | What | Errors |
 |---|---|---|---|
-| `end_trial(p_order)` | Deployment, admin | "100 customers reached": On trial to Trial ended | `not your step`, `not on trial` |
-| `record_trial_payment(p_order, p_package, p_amount, p_ref)` | Production, admin | From On trial or Trial ended. `basic` goes to Print; `startup`/`enterprise` go to Requirements. Returns the new step. | `not your step`, `not a trial`, `unknown package`, `amount is required` |
-| `close_trial_unpaid(p_order)` | Production, admin | Closes with the note "Trial ended, not paid" | `not your step`, `not a trial` |
-| `confirm_order(p_order, p_amount, p_ref, p_trial)` | Production, admin | Unchanged arguments. `p_trial = true` starts a Basic-features trial in Deployment. | adds `trial production is off`, `trial already used` |
+| `confirm_order(p_order, p_amount, p_ref, p_trial)` | Onboarding, admin | Confirms every lead, including website Basic and trial signups. `p_trial = true` starts a Basic-features trial in Deployment. Keeps the website's upload code. Returns the new step. | `not your step`, `order is already confirmed`, `trial production is off`, `trial already used` |
+| `record_trial_stand(p_order, p_ref)` | Onboarding, admin | The owner paid Rs 199 for the stand. Works on a lead that chose the trial, or at `trial` / `trial_ended`. | `not your step`, `payment reference is required`, `not a trial`, `stand already bought` |
+| `set_dispatch(p_order, p_courier, p_tracking)` | Dispatch, admin | At `dispatch`: saves courier and tracking as before. For a trial stand: needs a `stand_photo` file plus courier and tracking, then marks the stand shipped; the order stays On trial and the owner gets the tracking message. | `not your step`, `missing: stand_photo`, `missing: tracking_no` |
+| `end_trial(p_order)` | Deployment (Mapping), admin | "100 customers reached": On trial to Trial ended | `not your step`, `not on trial` |
+| `record_trial_payment(p_order, p_package, p_amount, p_ref)` | Onboarding, admin | From On trial or Trial ended. `basic` goes to Print, or straight to Dispatch if the Rs 199 stand already shipped (Dispatch still waits for Customer support). `startup`/`enterprise` go to Requirements. Returns the new step. | `not your step`, `not a trial`, `unknown package`, `amount is required` |
+| `close_trial_unpaid(p_order)` | Onboarding, admin | Closes with the note "Trial ended, not paid" | `not your step`, `not a trial`, `ship the stand first` |
 | `admin_move(p_order, p_to, p_note)` | admin | Accepts `trial` and `trial_ended`; use `trial_ended` to bring back a closed unpaid trial | unchanged |
 
 - `advance_order` refuses trial steps with `use the trial actions`.
 - Trials move to Trial ended by themselves 15 days after Mapping finishes (the 15-minute job).
+- Rs 199 stand fields on `orders`: teams can read `stand_paid_at` and `stand_shipped_at`. `stand_ref` is admin-only, like `payment_ref`.
+- The Rs 199 is extra: it is not taken off the Rs 5,000 Basic price.
 
 ## Onboarding website (signup function `aiqr-intake`)
 
-- A trial signup may send the same `setup` object as Basic (name, location, address, pincode, optional instagram, website, whatsapp). Send it: with trials switched on, the order then goes straight to Deployment.
-- Replies for `choice: 'trial'`:
-  - `200 { ok: true, uploadToken }`: trial started; upload logo and banner with the token exactly as for Basic.
-  - `200 { ok: true }`: trials are switched off, or no setup was sent; it waits for Production.
+- Basic and trial signups send the same `setup` object (name, location, address, pincode, optional instagram, website, whatsapp). The order is saved as a lead for the Onboarding team to check; it no longer goes straight to Deployment.
+- Replies for `choice: 'basic'` or `'trial'`:
+  - `200 { ok: true, uploadToken }`: saved, waiting for the Onboarding team. Upload logo and banner with the token; the token keeps working after the order is confirmed.
+  - `200 { ok: true }`: trial chosen while trials are switched off, or no setup sent; it waits for the Onboarding team.
   - `409 { ok: false, error: 'trial_used' }`: this phone number already had a free trial. Offer the packages instead.
-  - `400` with the same setup errors as Basic when a sent setup is invalid.
-- The trial screens should say the trial is the AIQR with Basic features, and that the stand and package extras come after payment. The wording is for the owner to approve.
+  - `400` with the setup errors when a sent setup is invalid.
+- Trial screens: the trial is the AIQR with Basic features for 15 days or 100 customers. The owner can buy the stand for Rs 199 (it comes with the AIQR print on it); the stand and package extras otherwise come after payment. Wording is for the owner to approve.
 - The free-trial switch is `settings.trial_production`, off today. Sir turns it on from Settings.
