@@ -89,6 +89,28 @@ select pg_temp.raises($q$select close_trial_unpaid('77777777-0000-0000-0000-0000
 select close_trial_unpaid('77777777-0000-0000-0000-000000000002');
 reset role;
 
+-- the owner pays for Basic: the stand already went with the AIQR print, so Print is skipped (Dispatch still waits for Customer support);
+-- a stand that was bought but not shipped yet goes through Print as usual
+select pg_temp.act('00000000-0000-0000-0000-0000000007b1');
+do $$ begin
+  if record_trial_payment('77777777-0000-0000-0000-000000000001', 'basic', 5000, 'UPI5') <> 'dispatch' then raise exception 'FAIL: shipped stand skips print'; end if;
+  if record_trial_payment('77777777-0000-0000-0000-000000000003', 'basic', 5000, 'UPI6') <> 'print' then raise exception 'FAIL: unshipped stand goes to print'; end if;
+end $$;
+reset role;
+do $$ begin
+  if (select tracking_no from orders where id = '77777777-0000-0000-0000-000000000001') <> 'D123' then raise exception 'FAIL: tracking kept'; end if;
+  if not ('cs_tutorial_sent' = any (missing_items('77777777-0000-0000-0000-000000000001'))) then raise exception 'FAIL: dispatch waits for support'; end if;
+end $$;
+select pg_temp.act('00000000-0000-0000-0000-0000000007d1');
+select pg_temp.raises($q$select advance_order('77777777-0000-0000-0000-000000000001')$q$, 'cs_tutorial_sent');
+reset role;
+insert into deploy_checks (order_id, key, done) select '77777777-0000-0000-0000-000000000001', k, true from unnest(array['cs_tutorial_sent','cs_owner_ready']) k;
+select pg_temp.act('00000000-0000-0000-0000-0000000007d1');
+do $$ begin
+  if advance_order('77777777-0000-0000-0000-000000000001') <> 'live' then raise exception 'FAIL: converted stand order goes live'; end if;
+end $$;
+reset role;
+
 -- the normal Dispatch step still saves courier and tracking as before
 update orders set package = 'basic', step = 'dispatch' where id = '77777777-0000-0000-0000-000000000004';
 select pg_temp.act('00000000-0000-0000-0000-0000000007c1');

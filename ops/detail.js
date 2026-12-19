@@ -166,7 +166,7 @@ async function printPanel({ o, id, files, act }) {
   const photo = el('input', { type: 'file', accept: '.png,.jpg,.jpeg,.webp' });
   photo.onchange = () => photo.files[0] && act(() => uploadFile(id, 'stand_photo', photo.files[0]), 'Stand photo uploaded');
   const qr = files.filter((f) => f.kind === 'qr').pop();
-  return [el('h3', { textContent: 'Print the stand' }),
+  return [el('h3', { textContent: 'Print the AIQR and put it on the stand' }),
     el('p', { style: 'font-size:22px;font-weight:800;margin:0;color:var(--gold-2)', textContent: o.shop }),
     qr ? el('div', null, 'QR file: ', await linkTo(qr.path, 'download')) : el('p', { className: 'err', textContent: 'No QR file yet. Ask deployment.' }),
     el('label', null, 'Photo of the finished stand', photo),
@@ -209,7 +209,7 @@ async function trialEndedPanel(ctx) {
 // Optional Rs 199 stand for a trial owner: the Onboarding team records the payment, Dispatch ships it during the trial.
 function standBlock({ o, id, act }) {
   if (o.stand_shipped_at) return [el('p', { className: 'tag green', style: 'white-space:normal', textContent: 'Rs 199 stand shipped' + (o.tracking_no ? ' · ' + (o.courier || '') + ' ' + o.tracking_no : '') })];
-  if (o.stand_paid_at) return [el('p', { className: 'tag amber', style: 'white-space:normal', textContent: 'Rs 199 stand bought · Dispatch will print and ship it once the trial starts' })];
+  if (o.stand_paid_at) return [el('p', { className: 'tag amber', style: 'white-space:normal', textContent: 'Rs 199 stand bought · Dispatch will stick the AIQR print on it and ship it once the trial starts' })];
   const ref = el('input', { type: 'text', placeholder: 'UPI or bank reference for Rs 199' });
   ref.setAttribute('aria-label', 'Stand payment reference');
   return [el('h3', { textContent: 'Stand (optional, Rs 199)' }), ref,
@@ -223,11 +223,11 @@ async function standShipPanel({ o, id, files, act }) {
   const track = el('input', { type: 'text', value: o.tracking_no || '', placeholder: 'Tracking number' });
   courier.setAttribute('aria-label', 'Courier'); track.setAttribute('aria-label', 'Tracking number');
   const qr = files.filter((f) => f.kind === 'qr').pop();
-  return [el('h3', { textContent: 'Trial stand: print and ship' }),
-    el('p', { className: 'muted', style: 'margin:0', textContent: 'The owner paid Rs 199 for the stand during the free trial. Print it with their AIQR QR and ship it; the order stays On trial.' }),
+  return [el('h3', { textContent: 'Trial stand: AIQR print on the stand, then ship' }),
+    el('p', { className: 'muted', style: 'margin:0', textContent: 'The owner paid Rs 199 for the stand during the free trial. Print their AIQR, stick it on the stand and ship it; the order stays On trial. If they pay later, nothing is printed again.' }),
     el('p', { style: 'font-size:22px;font-weight:800;margin:0;color:var(--gold-2)', textContent: o.shop }),
     qr ? el('div', null, 'QR file: ', await linkTo(qr.path, 'download')) : el('p', { className: 'err', textContent: 'No QR file yet. Ask deployment.' }),
-    el('label', null, 'Photo of the finished stand', photo), courier, track,
+    el('label', null, 'Photo of the stand with the AIQR print on it', photo), courier, track,
     el('button', { type: 'button', className: 'btn primary', textContent: 'Stand shipped', onclick: () => act(() => rpc('set_dispatch', { p_order: id, p_courier: courier.value, p_tracking: track.value }), 'Shipped — the owner gets the tracking number') })];
 }
 
