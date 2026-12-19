@@ -4,6 +4,9 @@ export const STEP_LABEL = { lead: 'New lead', requirements: 'Requirements', depl
 export const PACKAGE_LABEL = { basic: 'Basic ₹5,000', startup: 'Startup ₹10,000', enterprise: 'Enterprise ₹25,000' };
 export const ADDON_PRICE = { webtara: 10000, appointo: 10000, crocodial: 3000 };
 export const ADDON_LABEL = { webtara: 'WebTara', appointo: 'Appointo', crocodial: 'CrocoDial' };
+export const WEBTARA_STEPS = ['waiting_form', 'form_received', 'photos_received', 'ready_to_build', 'building', 'preview_ready', 'live'];
+export const WEBTARA_LABEL = { waiting_form: 'Waiting for form', form_received: 'Form received', photos_received: 'Photos received',
+  ready_to_build: 'Ready to build', building: 'Building', preview_ready: 'Preview ready', live: 'Live' };
 // Yearly price of a package plus its add-ons; WebTara is part of Enterprise.
 export const orderTotal = (pkg, addons = [], prices = PRICE) =>
   (prices[pkg] || 0) + addons.reduce((sum, a) => sum + (a === 'webtara' && pkg === 'enterprise' ? 0 : ADDON_PRICE[a] || 0), 0);

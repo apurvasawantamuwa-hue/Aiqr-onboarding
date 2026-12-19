@@ -1,5 +1,5 @@
 // Team board: production, deployment or dispatch, from the signed-in user's role.
-import { requireRole, fetchCards, columnsFor, filterCards, isSpecialist, waitedLabel, client, el, toast, avatar, mountShell, STEP_LABEL, PACKAGE_LABEL, TEAM_LABEL, ADDON_LABEL, dueLabel } from './lib.js';
+import { requireRole, fetchCards, columnsFor, filterCards, isSpecialist, waitedLabel, client, el, toast, avatar, mountShell, STEP_LABEL, PACKAGE_LABEL, TEAM_LABEL, ADDON_LABEL, dueLabel, WEBTARA_LABEL } from './lib.js';
 import { openDetail } from './detail.js';
 
 const me = await requireRole(['production', 'deployment', 'dispatch', 'admin']);
@@ -83,6 +83,7 @@ function card(c) {
       c.stand_due ? el('span', { className: 'tag amber', textContent: 'Trial stand to ship' }) : null,
       c.overdue ? el('span', { className: 'tag red', textContent: 'Overdue' }) : null,
       c.late ? el('span', { className: 'tag red', textContent: 'Late' }) : null,
+      c.webtara_status && c.webtara_status !== 'live' ? el('span', { className: 'tag plain', textContent: 'WebTara: ' + WEBTARA_LABEL[c.webtara_status] }) : null,
       dueLabel(c) ? el('span', { className: 'muted', textContent: dueLabel(c) }) : null,
       c.step === 'lead' ? el('span', { className: 'tag amber', textContent: c.plan_choice === 'trial' ? 'Trial to confirm' : 'Payment to confirm' })
         : c.missing_count ? el('span', { className: 'tag amber', textContent: c.missing_count + ' to do' }) : el('span', { className: 'tag green', textContent: 'Ready' }),

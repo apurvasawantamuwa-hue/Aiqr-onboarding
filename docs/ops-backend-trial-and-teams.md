@@ -88,3 +88,16 @@ Each team task now asks for what was handed in. `deploy_defs.kind` is one of `li
 - **Document files**: `order_files.kind = 'document'`, stored as `<order id>/document-<time>.<ext>`. Other teams cannot list them or open the file.
 - **Due dates**: `orders.due_at` and `orders.late_at`, set when the order is confirmed (and again when a trial is paid for). Basic and trials: 1 working day. Startup and Enterprise: due after 3 working days, late after 4. Working days are Monday to Saturday, Indian time.
 - **Boards**: `board_cards.due_at` and `board_cards.late` (true while the order is past `late_at` and has not left Deployment; never for cancelled orders).
+
+## WebTara on the order (migration 0021)
+
+- **Who has WebTara:** a paid order with the `webtara` add-on, or any paid Enterprise order. Trials never (they run as Basic); a trial that is paid for with WebTara gets it then.
+- **Columns:** `orders.webtara_status` (null = no WebTara), `webtara_preview`, `webtara_panel`. Statuses in order: `waiting_form`, `form_received`, `photos_received`, `ready_to_build`, `building`, `preview_ready`, `live`. Set to `waiting_form` automatically when the order is confirmed or the trial is paid for. Also on `board_cards.webtara_status`.
+- **Functions (signed-in staff only):**
+  - `webtara_handover(p_order)`: Onboarding team, Website team, admin. Queues `outbox` kind `webtara_handover` with `client_id` (order number), `business_name`, `owner_name`, `phone`, `email`, `whatsapp`, `category`, `address`, `location`, `language`, `source`, `package`, `addons`, read from the order and owner details at the time of the press.
+  - `webtara_update(p_order, p_status, p_preview, p_panel)`: Website team and admin. Only the arguments given change; links must start with https://.
+  - `webtara_start(p_order)`: Onboarding team and admin, only before building starts ("Building has already started" after). Sets `ready_to_build` and queues `outbox` kind `webtara_start` with `client_id`. It never starts a build.
+  - Each writes a line to the order history. Every call also needs the caller to see the order (`can_see_order`).
+- **Brochure:** `order_files.kind = 'brochure'`; the Website team may upload it (other specialist teams still upload nothing).
+- **Not done:** nothing sends the queued `webtara_*` messages yet. WebTara's intake address and the sender are still open.
+- The live website link is still the Website team's `site_live` task hand-in; the order screen shows it in the WebTara section.

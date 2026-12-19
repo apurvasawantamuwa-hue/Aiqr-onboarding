@@ -1,5 +1,5 @@
 // The order panel used by the team boards and the admin view.
-import { client, el, rpc, toast, fileUrl, uploadFile, requirementLabels, labelFor, columnsFor, isSpecialist, PACKAGE_LABEL, STEP_LABEL, TEAM_LABEL, PRICE, ADDON_LABEL, orderTotal, deliveredText } from './lib.js';
+import { client, el, rpc, toast, fileUrl, uploadFile, requirementLabels, labelFor, columnsFor, isSpecialist, PACKAGE_LABEL, STEP_LABEL, TEAM_LABEL, PRICE, ADDON_LABEL, WEBTARA_STEPS, WEBTARA_LABEL, orderTotal, deliveredText } from './lib.js';
 
 const SETUP_KEYS = ['name', 'business_name', 'email', 'whatsapp', 'location', 'logo', 'instagram', 'facebook', 'google_reviews', 'youtube', 'website', 'other_links', 'social_links', 'catalogue', 'menu', 'banner', 'delivery_address', 'pincode'];
 const FILE_KEYS = ['logo', 'catalogue', 'menu', 'banner'];
@@ -20,7 +20,7 @@ export async function openDetail(id, me, onChange) {
   const sb = await client();
   const [{ data: o }, { data: setup }, { data: files }, { data: hist }] = await Promise.all([
     // phone and payment are not readable by teams; phone comes from order_phone() below
-    sb.from('orders').select('id, order_no, shop, owner_name, city, lang, plan_choice, package, is_trial, step, source, claimed_by, step_entered_at, payment_status, live_at, courier, tracking_no, store_link, trial_ends_at, stand_paid_at, stand_shipped_at, roi, addons').eq('id', id).maybeSingle(),
+    sb.from('orders').select('id, order_no, shop, owner_name, city, lang, plan_choice, package, is_trial, step, source, claimed_by, step_entered_at, payment_status, live_at, courier, tracking_no, store_link, trial_ends_at, stand_paid_at, stand_shipped_at, roi, addons, webtara_status, webtara_preview, webtara_panel').eq('id', id).maybeSingle(),
     sb.from('order_setup').select('data').eq('order_id', id).maybeSingle(),
     sb.from('order_files').select('kind, path, at').eq('order_id', id).order('at'),
     sb.from('order_history').select('from_step, to_step, note, at').eq('order_id', id).order('at'),
@@ -108,6 +108,47 @@ export async function openDetail(id, me, onChange) {
       gk.append(el('dt', { textContent: 'GST certificate or document (optional)' }), el('dd', null, doc, p.document ? await linkTo(p.document, 'Open current') : null));
     } else if (p.document) gk.append(el('dt', { textContent: 'GST certificate or document' }), el('dd', null, await linkTo(p.document, 'Open file')));
     drawer.append(el('h3', { textContent: 'GST and documents' }), gk.children.length ? gk : el('p', { className: 'muted', textContent: 'Not added yet.' }));
+  }
+
+  // WebTara: AIQR hands the customer over and shows progress; WebTara builds the site
+  if (o.webtara_status) {
+    const web = me.role === 'admin' || me.team === 'website';
+    const onboard = ['production', 'admin'].includes(me.role);
+    const live = ((await rpc('order_deliverables', { p_order: id })) || []).find((d) => d.key === 'site_live');
+    const brochure = (files || []).filter((f) => f.kind === 'brochure').pop();
+    const wk = el('dl', { className: 'kv' });
+    const row = (label, node) => wk.append(el('dt', { textContent: label }), el('dd', null, node));
+    if (web) {
+      const sel = el('select', null, ...WEBTARA_STEPS.map((s) => el('option', { value: s, textContent: WEBTARA_LABEL[s], selected: s === o.webtara_status })));
+      sel.setAttribute('aria-label', 'WebTara status');
+      sel.onchange = () => act(() => rpc('webtara_update', { p_order: id, p_status: sel.value }), 'WebTara status saved');
+      row('Status', sel);
+      for (const [k, label] of [['webtara_preview', 'Preview link'], ['webtara_panel', 'Owner panel link']]) {
+        const input = el('input', { type: 'url', value: o[k] || '', placeholder: 'https://' });
+        input.setAttribute('aria-label', label);
+        input.onchange = () => act(() => rpc('webtara_update', { p_order: id, [k === 'webtara_preview' ? 'p_preview' : 'p_panel']: input.value }), label + ' saved');
+        row(label, input);
+      }
+    } else {
+      row('Status', document.createTextNode(WEBTARA_LABEL[o.webtara_status]));
+      for (const [k, label] of [['webtara_preview', 'Preview link'], ['webtara_panel', 'Owner panel link']]) {
+        if (o[k]) row(label, el('a', { href: o[k], target: '_blank', rel: 'noopener', textContent: o[k] }));
+      }
+    }
+    if (live && live.value) row('Live website', el('a', { href: live.value, target: '_blank', rel: 'noopener', textContent: live.value }));
+    if (web) {
+      const pdf = el('input', { type: 'file', accept: '.pdf' });
+      pdf.setAttribute('aria-label', 'Brochure PDF');
+      pdf.onchange = () => pdf.files[0] && act(() => uploadFile(id, 'brochure', pdf.files[0]), 'Brochure uploaded');
+      row('Brochure PDF', el('div', null, pdf, brochure ? await linkTo(brochure.path, 'Open current') : null));
+    } else if (brochure) row('Brochure PDF', await linkTo(brochure.path, 'Open file'));
+    row('Payment', document.createTextNode('Paid with the AIQR order'));
+    const btns = el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' },
+      onboard || me.team === 'website' ? el('button', { type: 'button', className: 'btn small', textContent: 'Send to WebTara',
+        onclick: () => act(() => rpc('webtara_handover', { p_order: id }), "Sent to WebTara's queue") }) : null,
+      onboard && ['waiting_form', 'form_received', 'photos_received'].includes(o.webtara_status) ? el('button', { type: 'button', className: 'btn small primary', textContent: 'Start building',
+        onclick: () => act(() => rpc('webtara_start', { p_order: id }), 'Start building sent to WebTara') }) : null);
+    drawer.append(el('h3', { textContent: 'WebTara website' }), wk, btns);
   }
 
   const panel = isSpecialist(me.team) ? tasksOnlyPanel

@@ -68,6 +68,11 @@ Everything up to commit `79c12ff` is applied, deployed and live:
   - `supabase/tests/owner_details.test.sql`: passed on the live database, rolled back.
   - `ops/detail.js`: new owner fields (email, WhatsApp, Instagram, Facebook, other links) and a "GST and documents" section. `ops/board.js` and `ops/lib.js`: "Due 22 Dec" and a red "Late" tag on cards; the Overdue filter also shows late orders. Page tests 13/13.
 
+- **Built phase 3, WebTara on the order** (applied and live on 19 Dec 2026):
+  - `supabase/migrations/0021_webtara_on_the_order.sql`: WebTara status (Waiting for form to Live), preview and owner panel links, brochure PDF, "Send to WebTara" and "Start building", both queued in `outbox` for WebTara (nothing is sent yet).
+  - `supabase/tests/webtara.test.sql`: passed on the live database, rolled back. It found and fixed one bug: staff with no team slipped past the Website-only check.
+  - `ops/detail.js`: "WebTara website" section; `ops/board.js`: "WebTara: Building" tag; `ops/lib.js`: status labels. Page tests 14/14.
+
 ## 5. Decisions the owner made (do not ask again)
 
 - No company CRM. Amuwa makes its own invoices and sends them on WhatsApp.
@@ -83,7 +88,7 @@ Everything up to commit `79c12ff` is applied, deployed and live:
 
 - Rule for the future: when pages need a new database function, apply the migration first, then push to `gh-pages`.
 - Final whole-change review of phase 1 not done yet (planned after applying).
-- Next: phase 3 (WebTara on the order), phase 4 (invoices: waiting on the template, number series and the accountant's answer on partner names and "Amuwa Infotech" vs "Amuwa Corporation").
+- Phase 3 is live. Open: WebTara's intake address and who sends the queued WebTara messages. Then phase 4 (invoices: waiting on the template, number series and the accountant's answer on partner names and "Amuwa Infotech" vs "Amuwa Corporation").
 - WhatsApp sender (messages only queue for now), Razorpay and partner payouts, branding (sir), cache-busting version strings on `ops/` scripts.
 - 13 "(Demo)" orders with phones 9000000000 to 9000000012 are still in the live database. Remove when the owner says: `delete from aiqr.orders where phone like '90000000%';`
 - Not re-run on the latest version: the full ₹199 stand suite and the workflow suite. The signed-in screens were never checked visually (needs a staff login).

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert';
-import { columnsFor, waitedLabel, sortCards, friendlyError, homeFor, filterCards, orderTotal, deliveredText, dueLabel } from './lib.js';
+import { columnsFor, waitedLabel, sortCards, friendlyError, homeFor, filterCards, orderTotal, deliveredText, dueLabel, WEBTARA_STEPS, WEBTARA_LABEL } from './lib.js';
 
 test('columnsFor gives each role its own steps', () => {
   assert.deepStrictEqual(columnsFor('production'), ['lead', 'requirements', 'trial', 'trial_ended']);
@@ -100,4 +100,9 @@ test('dueLabel shows the due date only while the order is not ready', () => {
 });
 test('the Overdue chip also shows late orders', () => {
   assert.equal(filterCards([{ late: true, overdue: false, shop: 'a' }, { late: false, overdue: false, shop: 'b' }], { chip: 'overdue' }).length, 1);
+});
+test('WebTara statuses run in order with plain labels, no CRM step', () => {
+  assert.deepEqual(WEBTARA_STEPS, ['waiting_form', 'form_received', 'photos_received', 'ready_to_build', 'building', 'preview_ready', 'live']);
+  assert.equal(WEBTARA_LABEL.ready_to_build, 'Ready to build');
+  assert.equal(WEBTARA_STEPS.some((s) => s.includes('crm')), false);
 });
