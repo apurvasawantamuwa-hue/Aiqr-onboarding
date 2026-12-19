@@ -51,6 +51,13 @@ Deno.serve(async (req) => {
   if ((count ?? 0) >= 5) return reply(req, 429, { ok: false, error: 'too many submissions' });
   await db.from('intake_log').insert({ phone: l.phone, ip_hash: ipHash });
 
+  // partner link: refuse when that partner's site is not live, its trial is off, or the package is not on sale there
+  if (l.source.startsWith('partner:')) {
+    const { data: refusal, error: e0 } = await db.rpc('partner_signup_check', { p_source: l.source, p_choice: l.choice });
+    if (e0) return reply(req, 500, { ok: false, error: 'save failed' });
+    if (refusal) return reply(req, 409, { ok: false, error: refusal });
+  }
+
   // one free trial per phone number, ever
   if (l.choice === 'trial') {
     const { data: used } = await db.from('orders').select('id').eq('phone', l.phone).eq('trial_used', true).limit(1).maybeSingle();

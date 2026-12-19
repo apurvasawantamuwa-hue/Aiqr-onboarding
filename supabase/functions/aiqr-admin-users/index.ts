@@ -1,8 +1,8 @@
-// Admin-only: invite a team member by email and give them a role.
+// Admin-only: invite a team member by email and give them a role (a partner login also names its partner).
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const ORIGINS = ['https://apurvasawantamuwa-hue.github.io', 'http://localhost:4173'];
-const ROLES = ['production', 'deployment', 'dispatch', 'onboarding', 'admin'];
+const ROLES = ['production', 'deployment', 'dispatch', 'onboarding', 'admin', 'partner'];
 const url = Deno.env.get('SUPABASE_URL')!;
 const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false }, db: { schema: 'aiqr' } });
 
@@ -25,9 +25,16 @@ Deno.serve(async (req) => {
   const email = String(b?.email ?? '').trim().toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || !ROLES.includes(b?.role)) return reply(req, 400, { ok: false, error: 'Enter an email and pick a role.' });
 
+  let partnerId: number | null = null;
+  if (b.role === 'partner') {
+    const { data: p } = await admin.from('partners').select('id').eq('id', Number(b?.partner_id)).eq('kind', 'partner').maybeSingle();
+    if (!p) return reply(req, 400, { ok: false, error: 'Pick the partner for this login.' });
+    partnerId = p.id;
+  }
+
   const redirectTo = 'https://apurvasawantamuwa-hue.github.io/Aiqr-onboarding/ops/index.html';
   const { data, error } = await admin.auth.admin.inviteUserByEmail(email, { redirectTo });
   if (error) return reply(req, 400, { ok: false, error: error.message });
-  const { error: e2 } = await admin.from('staff').upsert({ user_id: data.user.id, name: String(b?.name ?? '').trim() || email, role: b.role, active: true });
+  const { error: e2 } = await admin.from('staff').upsert({ user_id: data.user.id, name: String(b?.name ?? '').trim() || email, role: b.role, active: true, ...(partnerId ? { partner_id: partnerId } : {}) });
   return e2 ? reply(req, 500, { ok: false, error: e2.message }) : reply(req, 200, { ok: true });
 });

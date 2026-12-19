@@ -21,10 +21,10 @@ export function columnsFor(role, team) {
     admin: ['lead', 'requirements', 'deployment', 'trial', 'trial_ended', 'print', 'dispatch'] })[role] || [];
 }
 export const TEAM_LABEL = { mapping: 'Mapping', meta: 'Meta verification', whatsapp: 'WhatsApp', website: 'Website', support: 'Customer support' };
-export const ROLE_LABEL = { production: 'Onboarding team', deployment: 'Deployment', dispatch: 'Dispatch', onboarding: 'Insights', admin: 'Admin' };
+export const ROLE_LABEL = { production: 'Onboarding team', deployment: 'Deployment', dispatch: 'Dispatch', onboarding: 'Insights', admin: 'Admin', partner: 'Partner' };
 
 export function homeFor(role) {
-  return ({ production: 'board.html', deployment: 'board.html', dispatch: 'board.html', admin: 'admin.html', onboarding: 'insights.html' })[role] || null;
+  return ({ production: 'board.html', deployment: 'board.html', dispatch: 'board.html', admin: 'admin.html', onboarding: 'insights.html', partner: 'partner.html' })[role] || null;
 }
 
 export function waitedLabel(hours) {
@@ -55,6 +55,12 @@ export function friendlyError(message, labels = {}) {
   if (m.includes('missing:')) {
     const keys = m.slice(m.indexOf('missing:') + 8).trim().split(',').filter(Boolean);
     return 'Still needed: ' + keys.map((k) => labelFor(k.trim(), labels)).join(', ');
+  }
+  const price = m.match(/(price below fixed price|no fixed price yet|price must be a whole number|price too high): (\w+)/);
+  if (price) {
+    const pkg = price[2][0].toUpperCase() + price[2].slice(1); // not PACKAGE_LABEL: that shows our own price
+    return ({ 'price below fixed price': pkg + ' price is less than Amuwa\'s price for it.', 'no fixed price yet': pkg + ' is not on sale yet: Amuwa has not set its price.',
+      'price must be a whole number': pkg + ' price must be in whole rupees.', 'price too high': pkg + ' price can be at most Rs 10,00,000.' })[price[1]];
   }
   if (m.includes('trial production is off')) return 'Free trials are switched off. Admin can switch them on in Settings.';
   if (m.includes('not your step')) return 'This order is with another team now. Refresh the board.';
@@ -155,6 +161,7 @@ const RAIL = {
     null, ['settings', 'Settings', 'admin.html#settings'], ['users', 'Users', 'admin.html#users'], ['partners', 'Partners', 'admin.html#partners']],
   production: [['boards', 'Board', 'board.html']], deployment: [['boards', 'Board', 'board.html']], dispatch: [['boards', 'Board', 'board.html']],
   onboarding: [['insights', 'Insights', 'insights.html']],
+  partner: [['partners', 'My page', 'partner.html']],
 };
 const svg = (key) => { const s = el('span'); s.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[key]}</svg>`; return s.firstChild; };
 function navLink([k, text, href]) {

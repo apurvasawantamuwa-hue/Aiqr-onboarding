@@ -200,11 +200,15 @@ async function settings() {
   const limits = Object.keys(s.limits_hours).map((k) => [k, ...field(`Time limit for ${STEP_LABEL[k] || k} (hours)`, s.limits_hours[k], 'number')]);
   const pct = Object.keys(s.commission_pct).map((k) => [k, ...field(`Commission % for ${k}`, s.commission_pct[k], 'number')]);
   const sw = Object.keys(s.switches).map((k) => [k, el('input', { type: 'checkbox', checked: s.switches[k] })]);
+  const fixed = ['basic', 'startup', 'enterprise'].map((k) => [k, ...field(`Amuwa's price to partners for ${k[0].toUpperCase() + k.slice(1)} (Rs, blank = not on sale)`, (s.partner_fixed_price || {})[k], 'number')]);
   const save = async () => {
+    const bad = fixed.find(([, i]) => i.value !== '' && !(Number.isInteger(Number(i.value)) && Number(i.value) > 0));
+    if (bad) return toast('Partner prices must be whole rupees above 0.', true);
     const pick = (list, num) => Object.fromEntries(list.map(([k, i]) => [k, num ? Number(i.value) : i.value.trim()]));
     const { error: e } = await sb.from('settings').update({
       trial_production: trial.checked, company: pick(company), limits_hours: pick(limits, true), commission_pct: pick(pct, true),
       switches: Object.fromEntries(sw.map(([k, i]) => [k, i.checked])),
+      partner_fixed_price: Object.fromEntries(fixed.filter(([, i]) => i.value !== '').map(([k, i]) => [k, Number(i.value)])),
     }).eq('id', 1);
     e ? toast(e.message, true) : toast('Settings saved');
   };
@@ -212,7 +216,8 @@ async function settings() {
     el('label', { className: 'check' }, trial, 'Free trials on: the Onboarding team can confirm trial signups (Basic features, no stand until they pay). Off: trial signups wait as leads.'),
     el('h3', { textContent: 'Company (for invoices)' }), ...company.map((c) => c[2]),
     el('h3', { textContent: 'Time limits' }), ...limits.map((c) => c[2]),
-    el('h3', { textContent: 'Commission' }), ...pct.map((c) => c[2]),
+    el('h3', { textContent: 'Commission (print shops and sales people)' }), ...pct.map((c) => c[2]),
+    el('h3', { textContent: 'Partner sites: Amuwa\'s fixed price' }), el('p', { className: 'muted', textContent: 'Partners sell at their own price; the rest above this price is their cut. A partner site stays off until at least one price is set.' }), ...fixed.map((c) => c[2]),
     el('h3', { textContent: 'Automation switches' }), ...sw.map(([k, i]) => el('label', { className: 'check' }, i, k.replace('_', ' '))),
     el('button', { type: 'button', className: 'btn primary', textContent: 'Save settings', onclick: save })));
   void trialL;
@@ -233,6 +238,11 @@ async function users() {
     r.ok ? (toast('Invited — they get an email to set a password'), users()) : toast(r.error, true);
   };
   const rows = (data || []).map((u) => {
+    if (u.role === 'partner') { // a partner login is made from Partners and keeps its role; only active can change here
+      const act = el('input', { type: 'checkbox', checked: u.active });
+      act.onchange = () => sb.from('staff').update({ active: act.checked }).eq('user_id', u.user_id).then(({ error }) => error ? toast(error.message, true) : toast('Saved'));
+      return [u.name, ROLE_LABEL.partner, '—', el('label', { className: 'check' }, act, 'active')];
+    }
     const sel = el('select', null, ...['production', 'deployment', 'dispatch', 'onboarding', 'admin'].map((r) => el('option', { value: r, textContent: ROLE_LABEL[r], selected: r === u.role })));
     const act = el('input', { type: 'checkbox', checked: u.active });
     // team only matters in Deployment: Mapping (default), Meta verification, WhatsApp, Website or Customer support
@@ -253,16 +263,38 @@ async function partners() {
   const kind = el('select', null, ...['partner', 'printshop', 'sales'].map((k) => el('option', { value: k, textContent: k })));
   const code = el('input', { type: 'text', placeholder: 'Code (sanjli, 12, 1001)' });
   const name = el('input', { type: 'text', placeholder: 'Name' });
-  const pct = el('input', { type: 'number', placeholder: 'Commission %', min: 0, max: 100 });
+  const pct = el('input', { type: 'number', placeholder: 'Commission % (print shop, sales)', min: 0, max: 100 });
   [kind, code, name, pct].forEach((x) => x.setAttribute('aria-label', x.placeholder || 'Kind'));
   const add = async () => {
     const { error } = await sb.from('partners').insert({ kind: kind.value, code: code.value.trim().toLowerCase(), name: name.value.trim(), commission_pct: Number(pct.value) || 0 });
     error ? toast(error.message, true) : (toast('Added'), partners());
   };
-  const linkFor = (p) => `https://apurvasawantamuwa-hue.github.io/Aiqr-onboarding/?src=${p.kind}-${p.code}`;
+  const base = 'https://apurvasawantamuwa-hue.github.io/Aiqr-onboarding/';
+  const linkFor = (p) => p.kind === 'partner' ? `${base}?p=${p.code}` : `${base}?src=${p.kind}-${p.code}`;
+  const save = (p, patch) => sb.from('partners').update(patch).eq('id', p.id).then(({ error }) => error ? toast(error.message, true) : toast('Saved'));
+  const invite = async (p, email) => {
+    const { data: { session } } = await sb.auth.getSession();
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/aiqr-admin-users`, { method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + session.access_token },
+      body: JSON.stringify({ email: email.trim(), name: p.contact_name || p.name, role: 'partner', partner_id: p.id }) });
+    const r = await res.json();
+    r.ok ? toast('Invited — they get an email to set a password') : toast(r.error, true);
+  };
+  const rows = (data || []).map((p) => {
+    const copy = el('button', { type: 'button', className: 'btn small', textContent: 'Copy link', onclick: () => navigator.clipboard.writeText(linkFor(p)).then(() => toast('Copied')) });
+    if (p.kind !== 'partner') return [p.kind, p.code, p.name, String(p.commission_pct) + '%', '—', copy];
+    // partner site: bank account (gateway linked account) status decides whether the site can go live
+    const status = el('select', { ariaLabel: 'Bank account status for ' + p.name },
+      ...[['pending', 'Bank not verified'], ['active', 'Bank verified'], ['suspended', 'Suspended']].map(([v, t]) => el('option', { value: v, textContent: t, selected: v === p.account_status })));
+    status.onchange = () => save(p, { account_status: status.value });
+    const acct = el('input', { type: 'text', value: p.gateway_account_id || '', placeholder: 'Gateway account id', ariaLabel: 'Gateway account id for ' + p.name });
+    acct.onchange = () => save(p, { gateway_account_id: acct.value.trim() || null });
+    const email = el('input', { type: 'email', placeholder: 'Login email', ariaLabel: 'Login email for ' + p.name });
+    const inv = el('button', { type: 'button', className: 'btn small', textContent: 'Invite login', onclick: () => email.value.trim() ? invite(p, email.value) : toast('Enter their email first', true) });
+    return [p.kind, p.code, p.brand_name || p.name, el('div', null, status, acct), el('div', null, email, inv), copy];
+  });
   view.replaceChildren(el('div', { className: 'filters' }, kind, code, name, pct, el('button', { type: 'button', className: 'btn primary', textContent: 'Add', onclick: add })),
-    table(['Kind', 'Code', 'Name', 'Commission %', 'Their link'], (data || []).map((p) => [p.kind, p.code, p.name, String(p.commission_pct),
-      el('button', { type: 'button', className: 'btn small', textContent: 'Copy link', onclick: () => navigator.clipboard.writeText(linkFor(p)).then(() => toast('Copied')) })])));
+    table(['Kind', 'Code', 'Name', 'Bank / commission', 'Partner login', 'Their link'], rows));
 }
 
 show(location.hash.slice(1) || 'today');

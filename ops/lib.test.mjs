@@ -38,6 +38,8 @@ test('homeFor sends each role to its page', () => {
   assert.strictEqual(homeFor('admin'), 'admin.html');
   assert.strictEqual(homeFor('onboarding'), 'insights.html');
   assert.strictEqual(homeFor(null), null);
+  assert.strictEqual(homeFor('partner'), 'partner.html');
+  assert.deepStrictEqual(columnsFor('partner'), []);
 });
 test('filterCards narrows the board by chip, package, team and search', () => {
   const cards = [
@@ -57,4 +59,11 @@ test('filterCards narrows the board by chip, package, team and search', () => {
   // Dispatch sees a trial only when its Rs 199 stand is waiting to ship
   assert.deepStrictEqual(ids({ standOnly: true }), ['a', 'b']);
   assert.deepStrictEqual(filterCards([{ ...cards[2], step: 'trial', stand_due: true }], { standOnly: true }).length, 1);
+});
+
+test('friendlyError explains partner price rules', () => {
+  assert.match(friendlyError('price below fixed price: basic'), /Basic.*less than Amuwa/);
+  assert.match(friendlyError('no fixed price yet: enterprise'), /Enterprise.*not on sale yet/);
+  assert.match(friendlyError('price must be a whole number: startup'), /Startup.*whole rupees/);
+  assert.match(friendlyError('price too high: basic'), /Basic.*at most/);
 });
