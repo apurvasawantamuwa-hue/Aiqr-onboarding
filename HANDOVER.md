@@ -1,0 +1,105 @@
+# AIQR Onboarding: handover
+
+Last updated 19 Dec 2026. Read this first in a new chat or when someone else picks up the work. It covers the whole project: what it is, where everything lives, what is done, what is waiting, and the rules.
+
+## 1. What this project is
+
+AIQR is an AI QR counter standee for shops, sold by Amuwa. This repo holds two things:
+
+1. **The owner onboarding page** (`index.html`, `app.js`, `logic.js`, `styles.css`): a mobile story page that explains AIQR to a shop owner and takes the signup.
+2. **The staff dashboards and back end** (`ops/` and `supabase/`): every signup becomes an order that moves through teams until the stand is live at the shop.
+
+Another developer owns the frontend (`app.js`, `ops/*`). Back-end changes and small, clearly flagged edits to `ops/` were made from here; tell that developer about every `ops/` edit.
+
+## 2. Where everything lives
+
+| What | Where |
+|---|---|
+| GitHub repo | `apurvasawantamuwa-hue/Aiqr-onboarding`, branch `main` |
+| Live dashboards | https://apurvasawantamuwa-hue.github.io/Aiqr-onboarding/ops/ (served from the `gh-pages` branch) |
+| Database | Supabase project `ygbtqguullzkilwrnyod`, schema `aiqr` (another app uses `public` in the same project: never touch it) |
+| Migrations | `supabase/migrations/0001` to `0018` (0018 written, **not applied yet**) |
+| Database tests | `supabase/tests/*.test.sql` (run on the live database inside a transaction that is always rolled back) |
+| Edge functions | `supabase/functions/aiqr-intake` (signups, deployed with verify_jwt off), `aiqr-admin-users`, `aiqr-setup-upload` |
+| Page tests | `ops/lib.test.mjs` (`node --test` in `ops/`), `logic.test.js`, `supabase/functions/aiqr-intake/validate.test.mjs` |
+| Notes for the website developer | `docs/ops-backend-trial-and-teams.md`, `docs/ops-backend-partners.md` |
+| Designs and build plans | `docs/superpowers/specs/` and `docs/superpowers/plans/`: **local only, git-ignored on purpose** (they hold internal and legal details). Copy them by hand if you move machines. |
+| Older top-level designs | `AIQR-operations-backend-design.md`, `AIQR-operations-backend-plan.md`, `AIQR-jewellery-onboarding-*.md`, `PRODUCT.md` |
+| n8n | `n8n/` folder |
+
+**How a change goes live**
+- Database: apply the migration file in Supabase (only after the owner says yes), then run its test.
+- Pages: `git push origin main main:gh-pages`. GitHub Pages caches for about 10 minutes; check the live file with curl until it shows the change.
+- Signup function: deploy `aiqr-intake` with verify_jwt off.
+
+## 3. How the system works (short)
+
+- **Packages:** Basic ₹5,000, Startup ₹10,000, Enterprise ₹25,000 (prices in `ops/lib.js` `PRICE`).
+- **Add-ons**, any package, renewed yearly: WebTara ₹10,000 (part of Enterprise already), Appointo ₹10,000, CrocoDial ₹3,000 setup. Partners sell packages only.
+- **Free trial** on every package: 15 days, always runs as Basic AIQR. The chosen package and add-ons start after payment. Optional ₹199 trial stand (stand plus AIQR print; the stand is only a holder, the print is a separate item).
+- **Steps:** lead, requirements, deployment, trial, trial_ended, print, dispatch, live, closed, cancelled.
+  - Trial: deployment, trial, trial_ended.
+  - Basic with no add-ons: deployment, print, dispatch, live.
+  - Everything else: requirements, deployment, print, dispatch, live.
+- **Roles:** production (shown as "Onboarding team"), deployment (teams: mapping, meta, whatsapp, website, support), dispatch, onboarding (insights), admin, partner.
+- **Partners:** white-label links; the customer pays Amuwa; the partner's share is credited to their balance.
+- **Security:** row-level security everywhere; staff writes go through security-definer functions.
+
+## 4. Done
+
+Everything up to commit `79c12ff` is applied, deployed and live:
+- Orders, steps, boards, order screen, admin (Today, Orders, Settings, Users, Partners), insights.
+- Trial and deployment teams, Onboarding-first flow, Meta and Customer support teams.
+- ₹199 trial stand and its conversion.
+- Partner records, partner logins and the partner page (phase 1); partner orders shown to the Onboarding team with price checks.
+- Add-ons (WebTara, Appointo, CrocoDial) and the free trial on every package (migration 0017, aiqr-intake v6).
+
+**This session (19 Dec 2026):**
+- Wrote and got approval for the **team deliverables design** (each team hands in its work, not just a tick) and the phase 1 build plan.
+- **Built phase 1, task deliverables** (in this commit, not live yet):
+  - `supabase/migrations/0018_task_deliverables.sql`: each task has a type (link, number, text, date, approved/rejected, plain "Mark done"); a signed-in hand-in that is empty or wrong is refused with a plain sentence; who handed in what and when is kept, with a line in the order history; Meta gets two tasks ("Sent to Meta" date and "Verified" approved/rejected); rejected with a reason keeps the order at Deployment; the store page link task saves the store link; ticks already on live orders stay done.
+  - `supabase/tests/deliverables.test.sql` (new) and `teams.test.sql` (updated): both **passed** on the live database, rolled back.
+  - `ops/detail.js`: each task is a small form with "Hand in" / "Mark done", done tasks show what was handed in with "Take back"; the separate store link box is gone. `ops/lib.js` gains `deliveredText`. Page tests 11/11 pass.
+  - `docs/ops-backend-trial-and-teams.md`: new "Task deliverables" section.
+
+## 5. Decisions the owner made (do not ask again)
+
+- No company CRM. Amuwa makes its own invoices and sends them on WhatsApp.
+- Invoices: GST-inclusive prices (₹5,000 = ₹4,237.29 + ₹762.71 GST); CGST 9% + SGST 9% inside Maharashtra, IGST 18% outside, from the owner's address; partner orders show the partner's name. Seller details are in the git-ignored design doc. The template and the number series will be sent later.
+- The WebTara form is pre-filled from the AIQR order. The system sends WhatsApp messages. Owner panels stay separate.
+- GST and documents are visible to the Onboarding team, Meta and admin only.
+- Meta rejected: the order waits at Deployment while Meta resubmits.
+- Time limits: Basic ready in 1 working day (AIQR live and QR sent on WhatsApp; delivery not counted). Startup and Enterprise 3 to 4 working days. Working days are Monday to Saturday.
+- Refunds only when the problem is on Amuwa's side; the partner's share is then taken back (rare).
+- Partners decide whether they offer a free trial. Amuwa's fixed partner price is decided later.
+
+## 6. Open items and blockers
+
+- **Migration 0018 is not applied and the new order screen is not on the live site.** The pages in this commit call `order_deliverables`, which only exists after 0018. Apply 0018 first, then push to `gh-pages`, never the other way round.
+- Final whole-change review of phase 1 not done yet (planned after applying).
+- Phase 2 (owner details form with GST kept apart, catalogue and menu uploads, due-by dates with overdue flags), phase 3 (WebTara on the order), phase 4 (invoices: waiting on the template, number series and the accountant's answer on partner names and "Amuwa Infotech" vs "Amuwa Corporation").
+- WhatsApp sender (messages only queue for now), Razorpay and partner payouts, branding (sir), cache-busting version strings on `ops/` scripts.
+- 13 "(Demo)" orders with phones 9000000000 to 9000000012 are still in the live database. Remove when the owner says: `delete from aiqr.orders where phone like '90000000%';`
+- Not re-run on the latest version: the full ₹199 stand suite and the workflow suite. The signed-in screens were never checked visually (needs a staff login).
+
+## 7. Next steps, in order
+
+1. Ask the owner to approve applying 0018. Apply it, check `select kind, count(*) from aiqr.deploy_defs group by kind;`, then `git push origin main main:gh-pages` and confirm the live `ops/lib.js` contains `deliveredText`.
+2. Sign in as a staff member (the owner or sir does the sign-in) and hand in one task of each type on a demo order.
+3. Write the phase 2 plan from `docs/superpowers/specs/2026-12-19-team-deliverables-design.md`.
+
+## 8. Rules and warnings
+
+- Commit, push, apply a migration or deploy a function only on the owner's explicit yes, each time.
+- Never put the Supabase service role key, passwords, tokens or Razorpay keys in the repo or in chat. Only the URL and the anon key go in `ops/config.js`. Secrets go into Supabase secrets, entered by the owner.
+- Never enter or show passwords; signing in is for the owner or sir.
+- Do not touch the `public` schema or other Supabase projects. Do not flip `settings.trial_production` or the WhatsApp switch without a yes.
+- Ask before creating sample data in Supabase, and delete it afterwards.
+- Keep `docs/superpowers/`, `.claude/` and `.superpowers/` git-ignored. The GST certificate details stay out of the repo.
+- Keep email addresses private. Do not write to the Daily Reports sheet unless asked.
+
+## 9. Tips
+
+- Start a new chat per task and paste or point to this file.
+- Send several changes in one message.
+- Database tests: paste the migration and a test file into one transaction that ends with `raise exception '... PASSED (rolled back)'`; that error means success and nothing is saved.

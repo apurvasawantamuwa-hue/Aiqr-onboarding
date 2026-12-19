@@ -16,6 +16,13 @@ const FIXED_LABELS = {
   requirements_applied: 'Production requirements applied', qr_tested: 'QR test scan done',
 };
 
+// What a team handed in for a task, for the order screen ('' when nothing yet).
+export function deliveredText({ kind, value, note, done, done_at }) {
+  const what = kind === 'choice' && value ? (value === 'approved' ? 'Approved: ' : 'Meta rejected: ') + (note || '')
+    : value || (done ? 'Done' : '');
+  if (!what) return '';
+  return done_at ? what + ' · ' + new Date(done_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' }) : what;
+}
 export const isSpecialist = (team) => !!team && team !== 'mapping';
 export function columnsFor(role, team) {
   // Every signup starts with the Onboarding team (role 'production'), which also decides ended trials; Dispatch prints, including Rs 199 trial stands.

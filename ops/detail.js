@@ -1,5 +1,5 @@
 // The order panel used by the team boards and the admin view.
-import { client, el, rpc, toast, fileUrl, uploadFile, requirementLabels, labelFor, columnsFor, isSpecialist, PACKAGE_LABEL, STEP_LABEL, TEAM_LABEL, PRICE, ADDON_LABEL, orderTotal } from './lib.js';
+import { client, el, rpc, toast, fileUrl, uploadFile, requirementLabels, labelFor, columnsFor, isSpecialist, PACKAGE_LABEL, STEP_LABEL, TEAM_LABEL, PRICE, ADDON_LABEL, orderTotal, deliveredText } from './lib.js';
 
 const SETUP_KEYS = ['name', 'business_name', 'location', 'logo', 'delivery_address', 'pincode', 'social_links', 'youtube', 'google_reviews', 'website', 'catalogue', 'menu', 'banner'];
 const FILE_KEYS = ['logo', 'catalogue', 'menu', 'banner'];
@@ -170,31 +170,46 @@ async function requirementsPanel({ o, id, sb, labels, act }) {
 
 // Task checklist grouped by team (Mapping, WhatsApp, Website). Each person ticks only their own team's tasks; admin ticks any.
 async function taskList({ o, id, sb, act, me }, onlyTeam) {
-  const tasks = (await rpc('order_tasks', { p_order: id })).filter((t) => !onlyTeam || t.team === onlyTeam);
+  const [rows, given] = await Promise.all([rpc('order_tasks', { p_order: id }), rpc('order_deliverables', { p_order: id })]);
+  const byKey = Object.fromEntries(given.map((g) => [g.key, g]));
+  const tasks = rows.filter((t) => !onlyTeam || t.team === onlyTeam).map((t) => ({ ...t, kind: 'yes', hint: '', ...byKey[t.key], done: t.done }));
   const mine = (t) => me.role === 'admin' || (me.role === 'deployment' && t.team === (me.team || 'mapping') && (t.team !== 'mapping' || o.step === 'deployment'));
+  const save = (row, msg) => act(() => sb.from('deploy_checks').upsert({ order_id: id, ...row }).then(({ error }) => { if (error) throw new Error(error.message); }), msg);
+  const form = (t) => {
+    const input = { link: () => el('input', { type: 'url', placeholder: t.hint || 'https://…' }), number: () => el('input', { type: 'tel', inputMode: 'numeric', placeholder: t.hint }),
+      text: () => el('textarea', { rows: 2, placeholder: t.hint }), date: () => el('input', { type: 'date' }) }[t.kind];
+    const box = input ? input() : null;
+    if (box) box.setAttribute('aria-label', t.hint || t.label);
+    const pick = t.kind === 'choice' ? el('select', null, el('option', { value: 'approved', textContent: 'Approved' }), el('option', { value: 'rejected', textContent: 'Rejected' })) : null;
+    const note = t.kind === 'choice' ? el('textarea', { rows: 2, placeholder: t.hint }) : null;
+    if (pick) pick.setAttribute('aria-label', 'Meta result');
+    if (note) note.setAttribute('aria-label', t.hint);
+    const send = el('button', { type: 'button', className: 'btn', textContent: t.kind === 'yes' ? 'Mark done' : 'Hand in' });
+    send.onclick = () => save({ key: t.key, done: true, value: pick ? pick.value : box ? box.value : null, note: note ? note.value : '' }, 'Handed in');
+    return [box, pick, note, send].filter(Boolean);
+  };
   const teams = [...new Set(tasks.map((t) => t.team))];
   return teams.flatMap((team) => [el('h3', { textContent: TEAM_LABEL[team] + ' tasks' }), ...tasks.filter((t) => t.team === team).map((t) => {
-    const cb = el('input', { type: 'checkbox', checked: t.done, disabled: !mine(t) });
-    cb.onchange = () => act(() => sb.from('deploy_checks').upsert({ order_id: id, key: t.key, done: cb.checked }).then(({ error }) => { if (error) throw new Error(error.message); }));
-    return el('label', { className: 'check' }, cb, t.label);
+    const said = deliveredText(t);
+    const parts = [el('strong', { textContent: (t.done ? '✓ ' : '') + t.label })];
+    if (said) parts.push(el('span', { className: 'muted', textContent: said }));
+    if (mine(t) && t.done) parts.push(el('button', { type: 'button', className: 'btn', textContent: 'Take back', onclick: () => save({ key: t.key, done: false, value: t.value, note: t.note || '' }, 'Taken back') }));
+    if (mine(t) && !t.done) parts.push(...form(t));
+    return el('div', { className: 'check', style: 'display:flex;flex-direction:column;gap:6px;align-items:flex-start' }, ...parts);
   })]);
 }
 
 async function tasksOnlyPanel(ctx) {
-  return [el('p', { className: 'muted', style: 'margin:0', textContent: 'Tick each task as you finish it. The stand can go Live only when every task is done.' }), ...await taskList(ctx, ctx.me.team)];
+  return [el('p', { className: 'muted', style: 'margin:0', textContent: 'Hand in each task as you finish it. The stand can go Live only when every task is done.' }), ...await taskList(ctx, ctx.me.team)];
 }
 
 async function deploymentPanel(ctx) {
   const { o, id, files, act } = ctx;
   const boxes = await taskList(ctx);
-  const link = el('input', { type: 'url', value: o.store_link || '', placeholder: 'https://…' });
-  link.setAttribute('aria-label', 'Store link');
-  link.onchange = () => act(() => rpc('set_store_link', { p_order: id, p_link: link.value }), 'Store link saved');
   const qr = el('input', { type: 'file', accept: '.png,.pdf' });
   qr.onchange = () => qr.files[0] && act(() => uploadFile(id, 'qr', qr.files[0]), 'QR file uploaded');
   const hasQr = files.some((f) => f.kind === 'qr');
   return [...boxes,
-    el('label', null, 'Store page link', link),
     el('label', null, hasQr ? 'QR file (uploaded — upload again to replace)' : 'QR file (PNG or PDF)', qr),
     el('button', { type: 'button', className: 'btn primary', textContent: 'Send to print', onclick: () => act(() => rpc('advance_order', { p_order: id }), 'Sent to the print queue') })];
 }

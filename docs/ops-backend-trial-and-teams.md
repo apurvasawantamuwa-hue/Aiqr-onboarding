@@ -69,3 +69,14 @@ Schema `aiqr`. Migrations: `0011_trial_and_teams.sql`, `0012_onboarding_first_me
   - `400` with the setup errors when a sent setup is invalid.
 - Trial screens: the trial is the AIQR with Basic features for 15 days or 100 customers. The owner can buy the stand for Rs 199 (it comes with the AIQR print on it); the stand and package extras otherwise come after payment. Wording is for the owner to approve.
 - The free-trial switch is `settings.trial_production`, off today. Sir turns it on from Settings.
+
+## Task deliverables (migration 0018, not applied yet)
+
+Each team task now asks for what was handed in. `deploy_defs.kind` is one of `link`, `number`, `text`, `date`, `choice`, `yes` (just "Mark done"); `deploy_defs.hint` is the placeholder text.
+
+- Read: `rpc('order_deliverables', { p_order })` returns `key, kind, hint, value, note, done_at` per task of the order (empty when the user cannot see the order).
+- Write: same as before, `deploy_checks` upsert with `{ order_id, key, done, value, note }`.
+- A signed-in hand-in that is empty or wrong is refused with one plain sentence: "Add the full link, starting with https://", "Add the number, digits only", "Add a date", "Fill this in first", "Pick approved or rejected", "Add the reason", "Add the verified business name".
+- Meta verification is two tasks: `wa_meta_submitted` (date) and `wa_meta_verified` (choice). `rejected` with a reason saves as not done, so the order waits at Deployment; `approved` needs the verified business name.
+- Handing in `store_created` saves the link as the order's store link.
+- Every hand-in, rejection and take-back is written to `order_history` with who did it.

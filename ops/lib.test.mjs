@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert';
-import { columnsFor, waitedLabel, sortCards, friendlyError, homeFor, filterCards, orderTotal } from './lib.js';
+import { columnsFor, waitedLabel, sortCards, friendlyError, homeFor, filterCards, orderTotal, deliveredText } from './lib.js';
 
 test('columnsFor gives each role its own steps', () => {
   assert.deepStrictEqual(columnsFor('production'), ['lead', 'requirements', 'trial', 'trial_ended']);
@@ -83,4 +83,12 @@ test('orderTotal adds the add-ons to the package price, WebTara free with Enterp
 test('friendlyError explains add-on errors', () => {
   assert.match(friendlyError('webtara is included in enterprise'), /WebTara is already part of Enterprise/);
   assert.match(friendlyError('partner links sell packages only'), /Partners sell packages only/);
+});
+
+test('deliveredText says what was handed in', () => {
+  assert.equal(deliveredText({ kind: 'link', value: 'https://s.in', done: true, done_at: '2026-12-20T10:00:00Z' }), 'https://s.in · 20 Dec');
+  assert.equal(deliveredText({ kind: 'choice', value: 'rejected', note: 'GST name mismatch', done: false, done_at: '2026-12-20T10:00:00Z' }), 'Meta rejected: GST name mismatch · 20 Dec');
+  assert.equal(deliveredText({ kind: 'choice', value: 'approved', note: 'Swarna Jewellers', done: true, done_at: '2026-12-20T10:00:00Z' }), 'Approved: Swarna Jewellers · 20 Dec');
+  assert.equal(deliveredText({ kind: 'yes', value: null, done: true, done_at: null }), 'Done');
+  assert.equal(deliveredText({ kind: 'text', value: null, done: false }), '');
 });
