@@ -18,7 +18,7 @@ Another developer owns the frontend (`app.js`, `ops/*`). Back-end changes and sm
 | GitHub repo | `apurvasawantamuwa-hue/Aiqr-onboarding`, branch `main` |
 | Live dashboards | https://apurvasawantamuwa-hue.github.io/Aiqr-onboarding/ops/ (served from the `gh-pages` branch) |
 | Database | Supabase project `ygbtqguullzkilwrnyod`, schema `aiqr` (another app uses `public` in the same project: never touch it) |
-| Migrations | `supabase/migrations/0001` to `0018` (0018 written, **not applied yet**) |
+| Migrations | `supabase/migrations/0001` to `0018` (all applied) |
 | Database tests | `supabase/tests/*.test.sql` (run on the live database inside a transaction that is always rolled back) |
 | Edge functions | `supabase/functions/aiqr-intake` (signups, deployed with verify_jwt off), `aiqr-admin-users`, `aiqr-setup-upload` |
 | Page tests | `ops/lib.test.mjs` (`node --test` in `ops/`), `logic.test.js`, `supabase/functions/aiqr-intake/validate.test.mjs` |
@@ -56,7 +56,7 @@ Everything up to commit `79c12ff` is applied, deployed and live:
 
 **This session (19 Dec 2026):**
 - Wrote and got approval for the **team deliverables design** (each team hands in its work, not just a tick) and the phase 1 build plan.
-- **Built phase 1, task deliverables** (in this commit, not live yet):
+- **Built phase 1, task deliverables** (applied and live on 19 Dec 2026):
   - `supabase/migrations/0018_task_deliverables.sql`: each task has a type (link, number, text, date, approved/rejected, plain "Mark done"); a signed-in hand-in that is empty or wrong is refused with a plain sentence; who handed in what and when is kept, with a line in the order history; Meta gets two tasks ("Sent to Meta" date and "Verified" approved/rejected); rejected with a reason keeps the order at Deployment; the store page link task saves the store link; ticks already on live orders stay done.
   - `supabase/tests/deliverables.test.sql` (new) and `teams.test.sql` (updated): both **passed** on the live database, rolled back.
   - `ops/detail.js`: each task is a small form with "Hand in" / "Mark done", done tasks show what was handed in with "Take back"; the separate store link box is gone. `ops/lib.js` gains `deliveredText`. Page tests 11/11 pass.
@@ -75,7 +75,7 @@ Everything up to commit `79c12ff` is applied, deployed and live:
 
 ## 6. Open items and blockers
 
-- **Migration 0018 is not applied and the new order screen is not on the live site.** The pages in this commit call `order_deliverables`, which only exists after 0018. Apply 0018 first, then push to `gh-pages`, never the other way round.
+- Rule for the future: when pages need a new database function, apply the migration first, then push to `gh-pages`.
 - Final whole-change review of phase 1 not done yet (planned after applying).
 - Phase 2 (owner details form with GST kept apart, catalogue and menu uploads, due-by dates with overdue flags), phase 3 (WebTara on the order), phase 4 (invoices: waiting on the template, number series and the accountant's answer on partner names and "Amuwa Infotech" vs "Amuwa Corporation").
 - WhatsApp sender (messages only queue for now), Razorpay and partner payouts, branding (sir), cache-busting version strings on `ops/` scripts.
@@ -84,7 +84,7 @@ Everything up to commit `79c12ff` is applied, deployed and live:
 
 ## 7. Next steps, in order
 
-1. Ask the owner to approve applying 0018. Apply it, check `select kind, count(*) from aiqr.deploy_defs group by kind;`, then `git push origin main main:gh-pages` and confirm the live `ops/lib.js` contains `deliveredText`.
+1. Done: 0018 applied (46 task types set, 64 existing ticks kept) and pages live.
 2. Sign in as a staff member (the owner or sir does the sign-in) and hand in one task of each type on a demo order.
 3. Write the phase 2 plan from `docs/superpowers/specs/2026-12-19-team-deliverables-design.md`.
 
