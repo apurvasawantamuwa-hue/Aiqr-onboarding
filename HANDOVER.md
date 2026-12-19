@@ -106,6 +106,29 @@ Phases 1, 2 and 3 of the team deliverables design are built, applied (migrations
 - Older suites not re-run on the latest version: the Rs 199 stand suite and the workflow suite. Final whole-change review of phases 1 to 3.
 - The order panel is a little wider than a narrow window (a sideways scrollbar showed); not checked whether that is new.
 
+**UI polish (planned with the owner on 19 Dec, not built)**
+
+The owner wants a very easy, attractive UI; small details matter. Build all of these in one go, check on the live site at laptop and phone width, and push only on the owner's yes. Show a mock-up of the new sign-in page first so the owner picks the look. These touch the other developer's files (`ops/ops.css`, `ops/detail.js`, sign-in page): tell them.
+
+Order screen:
+1. File pickers (Logo, Catalogue, Menu card, Banner, GST document, Brochure): replace the grey "Choose file / No file chosen" with one styled "Upload file" button; show the file name and an "Uploaded" tick after, and "Open current" when a file exists.
+2. Stop repeating "(optional)" on every label; mark only required fields with a small "Required" tag.
+3. Slimmer, tighter boxes; short fields (Pincode, WhatsApp, Email) side by side on a laptop.
+4. Split the long owner details list into headed groups: Contact, Online links, Files, Delivery.
+5. Dropdowns get a down arrow and the same size as text boxes.
+6. Buttons show "Saving…" and are disabled while saving (no double clicks); even spacing for button rows.
+7. A small "Saved" tick beside a box when it saves on leaving it, not only the toast.
+8. Remove the sideways scrollbar on the order panel; long links wrap or shorten.
+
+Sign-in page:
+9. Split screen: brand panel left, sign-in box right, both visible without scrolling on a laptop; on a phone a slim brand strip with the form right under it.
+10. Smaller, cleaner logo; no big white tile on the purple.
+11. The step pills (Requirements to Live) look clickable but do nothing: show them as a quiet flow line.
+12. Softer brand panel: lighter background with one accent colour, smaller heading, one short line.
+13. Sign-in box: clear Email and Password boxes, show/hide password, one full-width "Sign in" button with "Signing in…", errors shown under the form.
+
+More screenshots from the owner (board, admin, partner page) may be added to this list.
+
 **Housekeeping**
 - Tell the frontend developer about the edits to `ops/detail.js`, `ops/board.js`, `ops/lib.js` and `ops/ops.css` (phases 1 to 3).
 - 13 "(Demo)" orders with phones 9000000000 to 9000000012, plus test history lines on Patil Opticals, are still in the live database. Remove when the owner says: `delete from aiqr.orders where phone like '90000000%';`
@@ -115,7 +138,7 @@ Phases 1, 2 and 3 of the team deliverables design are built, applied (migrations
 
 1. Ask WebTara for its intake address; then build the small sender that delivers the queued WebTara messages.
 2. When the invoice template, number series and accountant's answers arrive: write the phase 4 plan from `docs/superpowers/specs/2026-12-19-team-deliverables-design.md` (section 7A), build, test, apply and push.
-3. Meanwhile: team-login checks, re-run the older suites, add version strings to the `ops/` scripts, and tell the frontend developer.
+3. Meanwhile: the UI polish list above (mock-up of the sign-in page first), team-login checks, re-run the older suites, add version strings to the `ops/` scripts, and tell the frontend developer.
 
 ## 8. Rules and warnings
 
