@@ -195,7 +195,7 @@ async function taskList({ o, id, sb, act, me }, onlyTeam) {
     if (said) parts.push(el('span', { className: 'muted', textContent: said }));
     if (mine(t) && t.done) parts.push(el('button', { type: 'button', className: 'btn', textContent: 'Take back', onclick: () => save({ key: t.key, done: false, value: t.value, note: t.note || '' }, 'Taken back') }));
     if (mine(t) && !t.done) parts.push(...form(t));
-    return el('div', { className: 'check', style: 'display:flex;flex-direction:column;gap:6px;align-items:flex-start' }, ...parts);
+    return el('div', { className: 'task' }, ...parts);
   })]);
 }
 

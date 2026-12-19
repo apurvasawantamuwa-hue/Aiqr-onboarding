@@ -18,7 +18,7 @@ Another developer owns the frontend (`app.js`, `ops/*`). Back-end changes and sm
 | GitHub repo | `apurvasawantamuwa-hue/Aiqr-onboarding`, branch `main` |
 | Live dashboards | https://apurvasawantamuwa-hue.github.io/Aiqr-onboarding/ops/ (served from the `gh-pages` branch) |
 | Database | Supabase project `ygbtqguullzkilwrnyod`, schema `aiqr` (another app uses `public` in the same project: never touch it) |
-| Migrations | `supabase/migrations/0001` to `0018` (all applied) |
+| Migrations | `supabase/migrations/0001` to `0019` (all applied) |
 | Database tests | `supabase/tests/*.test.sql` (run on the live database inside a transaction that is always rolled back) |
 | Edge functions | `supabase/functions/aiqr-intake` (signups, deployed with verify_jwt off), `aiqr-admin-users`, `aiqr-setup-upload` |
 | Page tests | `ops/lib.test.mjs` (`node --test` in `ops/`), `logic.test.js`, `supabase/functions/aiqr-intake/validate.test.mjs` |
@@ -61,6 +61,7 @@ Everything up to commit `79c12ff` is applied, deployed and live:
   - `supabase/tests/deliverables.test.sql` (new) and `teams.test.sql` (updated): both **passed** on the live database, rolled back.
   - `ops/detail.js`: each task is a small form with "Hand in" / "Mark done", done tasks show what was handed in with "Take back"; the separate store link box is gone. `ops/lib.js` gains `deliveredText`. Page tests 11/11 pass.
   - `docs/ops-backend-trial-and-teams.md`: new "Task deliverables" section.
+- **Live check on a demo order (signed in as admin):** wrong number, empty date and empty Meta reason were refused with their sentences; a good number, take-back and Meta rejected worked. Two bugs found and fixed: task rows were squeezed by the old checkbox style (now their own `.task` style in `ops/ops.css`), and a hand-in on an existing task wrote its history line twice (migration `0019_deliverable_history_once.sql`). The demo order Patil Opticals was put back; its test history lines remain.
 
 ## 5. Decisions the owner made (do not ask again)
 

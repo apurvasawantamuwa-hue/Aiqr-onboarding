@@ -89,6 +89,15 @@ select pg_temp.raises($q$insert into deploy_checks (order_id, key, done, value) 
 reset role;
 insert into deploy_checks (order_id, key, done) values ('88880000-0000-0000-0000-000000000001', 'wa_pack_active', true);
 
+-- 4b. the page saves with insert-or-update: one history line per hand-in
+select pg_temp.act('00000000-0000-0000-0000-0000000008c5');
+insert into deploy_checks (order_id, key, done, value, note) values ('88880000-0000-0000-0000-000000000001', 'wa_meta_verified', true, 'rejected', 'Name on PAN differs')
+  on conflict (order_id, key) do update set done = excluded.done, value = excluded.value, note = excluded.note;
+reset role;
+do $$ begin
+  if (select count(*) from order_history where order_id = '88880000-0000-0000-0000-000000000001' and note = 'Meta rejected: Name on PAN differs') <> 1 then raise exception 'FAIL: upsert history once'; end if;
+end $$;
+
 -- 5. a team that cannot see the order reads no deliverables
 select pg_temp.act('00000000-0000-0000-0000-0000000008c4');
 do $$ begin
