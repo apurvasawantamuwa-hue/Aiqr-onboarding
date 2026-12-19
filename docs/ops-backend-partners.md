@@ -51,5 +51,6 @@ Reply for an unknown code, a partner switched off, a partner whose bank account 
 | `partner_not_live` | the partner's site was switched off in the meantime | the "Coming soon" page |
 | `trial_off` | this partner does not offer the free trial | "Free trial isn't available here. Pick a package." |
 | `package_not_sold` | this package isn't on sale on this link | reload the prices and ask them to pick again |
+| `addons_not_sold` | add-ons were sent on a partner link (partners sell packages only) | hide the add-ons on partner sites |
 
 All other replies are unchanged (`trial_used`, `uploadToken`, and so on).

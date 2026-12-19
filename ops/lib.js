@@ -2,6 +2,11 @@
 export const PRICE = { basic: 5000, startup: 10000, enterprise: 25000 };
 export const STEP_LABEL = { lead: 'New lead', requirements: 'Requirements', deployment: 'Deployment', trial: 'On trial', trial_ended: 'Trial ended', print: 'Print queue', dispatch: 'Dispatch', live: 'Live', closed: 'Closed', cancelled: 'Cancelled' };
 export const PACKAGE_LABEL = { basic: 'Basic ₹5,000', startup: 'Startup ₹10,000', enterprise: 'Enterprise ₹25,000' };
+export const ADDON_PRICE = { webtara: 10000, appointo: 10000, crocodial: 3000 };
+export const ADDON_LABEL = { webtara: 'WebTara', appointo: 'Appointo', crocodial: 'CrocoDial' };
+// Yearly price of a package plus its add-ons; WebTara is part of Enterprise.
+export const orderTotal = (pkg, addons = [], prices = PRICE) =>
+  (prices[pkg] || 0) + addons.reduce((sum, a) => sum + (a === 'webtara' && pkg === 'enterprise' ? 0 : ADDON_PRICE[a] || 0), 0);
 const FIXED_LABELS = {
   name: 'Owner name', business_name: 'Business name', location: 'Location (Google Maps link)', logo: 'Logo', delivery_address: 'Delivery address',
   social_links: 'Social media links', youtube: 'YouTube link', google_reviews: 'Google reviews link', website: 'Website',
@@ -65,6 +70,8 @@ export function friendlyError(message, labels = {}) {
   const pp = m.match(/partner price is (\d+)/);
   if (pp) return `This is a partner order: the amount must be the partner's price, Rs ${Number(pp[1]).toLocaleString('en-IN')}.`;
   if (m.includes('partner does not sell this package')) return 'This partner does not sell that package. Pick one on their price list.';
+  if (m.includes('webtara is included in enterprise')) return 'WebTara is already part of Enterprise. Untick it.';
+  if (m.includes('partner links sell packages only')) return 'Partners sell packages only. Add-ons are sold by Amuwa directly.';
   if (m.includes('trial production is off')) return 'Free trials are switched off. Admin can switch them on in Settings.';
   if (m.includes('not your step')) return 'This order is with another team now. Refresh the board.';
   return m;

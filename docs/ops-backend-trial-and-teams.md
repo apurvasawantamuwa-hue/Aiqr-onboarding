@@ -1,12 +1,19 @@
 # Ops back end: steps, teams, free trial and Rs 199 stand (for the frontend developer)
 
-Schema `aiqr`. Migrations: `0011_trial_and_teams.sql`, `0012_onboarding_first_meta_support.sql`, `0013_trial_stand.sql`, `0014_trial_stand_conversion.sql` (all live). Last updated 19 Dec 2026.
+Schema `aiqr`. Migrations: `0011_trial_and_teams.sql`, `0012_onboarding_first_meta_support.sql`, `0013_trial_stand.sql`, `0014_trial_stand_conversion.sql` (all live), `0017_addons_and_trials.sql` (add-ons; not applied yet). Last updated 19 Dec 2026.
 
 ## What changed since 17 Dec
 
 1. **Every signup waits for the Onboarding team first.** Basic and free-trial signups from the website no longer go straight to Deployment; they stay at `lead` until the Onboarding team confirms them. On screens, call the `production` role "Onboarding team" (the `onboarding` role is the Insights-only login).
 2. **Two new teams:** Meta verification (`meta`) and Customer support (`support`). Print now also waits for Meta and WhatsApp.
 3. **Optional Rs 199 stand for trial owners**, shipped with the AIQR print stuck on it. If that owner later pays for Basic, the order skips Print.
+
+## Add-ons and a trial on every package (0017)
+
+- **Add-ons:** WebTara (Rs 10,000), Appointo (Rs 10,000) and CrocoDial (Rs 3,000 setup), sold with any package and renewed yearly with it. WebTara is part of Enterprise, so it is never added to Enterprise. Orders carry `addons text[]` (also on `board_cards`).
+- An add-on brings its own Requirements items and team tasks: WebTara for the Website team, Appointo and CrocoDial for Mapping. Basic with any add-on goes through Requirements.
+- **Trial on any package:** the owner can pick the trial on Basic, Startup or Enterprise (send the package as `plan`). The trial is always the AIQR with Basic features for 15 days; the chosen package and add-ons start only after payment.
+- Partner links sell packages only, never add-ons.
 
 ## Staff teams
 
@@ -38,11 +45,11 @@ Schema `aiqr`. Migrations: `0011_trial_and_teams.sql`, `0012_onboarding_first_me
 
 | Function | Who | What | Errors |
 |---|---|---|---|
-| `confirm_order(p_order, p_amount, p_ref, p_trial)` | Onboarding, admin | Confirms every lead, including website Basic and trial signups. `p_trial = true` starts a Basic-features trial in Deployment. Keeps the website's upload code. Returns the new step. | `not your step`, `order is already confirmed`, `trial production is off`, `trial already used` |
+| `confirm_order(p_order, p_amount, p_ref, p_trial, p_package, p_addons)` | Onboarding, admin | Confirms every lead, including website Basic and trial signups. `p_package` and `p_addons` are optional (default: what the owner chose). `p_trial = true` starts a Basic-features trial in Deployment; the add-ons wait for payment. Keeps the website's upload code. Returns the new step. | `not your step`, `order is already confirmed`, `trial production is off`, `trial already used`, `webtara is included in enterprise`, `partner links sell packages only` |
 | `record_trial_stand(p_order, p_ref)` | Onboarding, admin | The owner paid Rs 199 for the stand. Works on a lead that chose the trial, or at `trial` / `trial_ended`. | `not your step`, `payment reference is required`, `not a trial`, `stand already bought` |
 | `set_dispatch(p_order, p_courier, p_tracking)` | Dispatch, admin | At `dispatch`: saves courier and tracking as before. For a trial stand: needs a `stand_photo` file plus courier and tracking, then marks the stand shipped; the order stays On trial and the owner gets the tracking message. | `not your step`, `missing: stand_photo`, `missing: tracking_no` |
 | `end_trial(p_order)` | Deployment (Mapping), admin | "100 customers reached": On trial to Trial ended | `not your step`, `not on trial` |
-| `record_trial_payment(p_order, p_package, p_amount, p_ref)` | Onboarding, admin | From On trial or Trial ended. `basic` goes to Print, or straight to Dispatch if the Rs 199 stand already shipped (Dispatch still waits for Customer support). `startup`/`enterprise` go to Requirements. Returns the new step. | `not your step`, `not a trial`, `unknown package`, `amount is required` |
+| `record_trial_payment(p_order, p_package, p_amount, p_ref, p_addons)` | Onboarding, admin | From On trial or Trial ended. `p_addons` is optional (default: the add-ons chosen at signup). `basic` with no add-ons goes to Print, or straight to Dispatch if the Rs 199 stand already shipped (Dispatch still waits for Customer support). `startup`/`enterprise` or any add-on go to Requirements. Returns the new step. | `not your step`, `not a trial`, `unknown package`, `amount is required` |
 | `close_trial_unpaid(p_order)` | Onboarding, admin | Closes with the note "Trial ended, not paid" | `not your step`, `not a trial`, `ship the stand first` |
 | `admin_move(p_order, p_to, p_note)` | admin | Accepts `trial` and `trial_ended`; use `trial_ended` to bring back a closed unpaid trial | unchanged |
 
@@ -53,6 +60,7 @@ Schema `aiqr`. Migrations: `0011_trial_and_teams.sql`, `0012_onboarding_first_me
 
 ## Onboarding website (signup function `aiqr-intake`)
 
+- Any signup may send `addons: ['webtara','appointo','crocodial']` (any of them). Unknown names are dropped, and WebTara is dropped for Enterprise.
 - Basic and trial signups send the same `setup` object (name, location, address, pincode, optional instagram, website, whatsapp). The order is saved as a lead for the Onboarding team to check; it no longer goes straight to Deployment.
 - Replies for `choice: 'basic'` or `'trial'`:
   - `200 { ok: true, uploadToken }`: saved, waiting for the Onboarding team. Upload logo and banner with the token; the token keeps working after the order is confirmed.

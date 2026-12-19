@@ -84,3 +84,12 @@ test('a trial without setup details is still taken, as a lead', () => {
   assert.strictEqual(r.ok, true);
   assert.strictEqual(r.lead.setup, undefined);
 });
+
+test('add-ons: known ones kept once, unknown dropped, WebTara dropped for Enterprise', () => {
+  const base = { shop: 'Gold', phone: '9876543210', choice: 'startup' };
+  assert.deepEqual(validateLead({ ...base, addons: ['appointo', 'webtara', 'appointo', 'gold'] }).lead.addons, ['webtara', 'appointo']);
+  assert.deepEqual(validateLead({ ...base, choice: 'enterprise', addons: ['webtara', 'crocodial'] }).lead.addons, ['crocodial']);
+  assert.deepEqual(validateLead({ ...base, choice: 'trial', plan: 'enterprise', addons: ['webtara'] }).lead.addons, []);
+  assert.deepEqual(validateLead(base).lead.addons, []);
+  assert.deepEqual(validateLead({ ...base, addons: 'webtara' }).lead.addons, []);
+});

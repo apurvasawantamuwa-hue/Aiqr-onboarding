@@ -2,6 +2,7 @@
 const SRC = /^(amuwa|partner-[a-z0-9-]{1,30}|printshop-[0-9]{1,8}|sales-[0-9]{3,6})$/;
 const CHOICES = ['trial', 'basic', 'startup', 'enterprise'];
 const PLANS = ['basic', 'startup', 'enterprise'];
+const ADDONS = ['webtara', 'appointo', 'crocodial'];
 
 export function cleanPhone(raw) {
   let d = String(raw ?? '').replace(/\D/g, '');
@@ -59,6 +60,10 @@ export function validateLead(body) {
   const needsSetup = body.choice === 'basic' || (body.choice === 'trial' && body.setup != null);
   const sv = needsSetup ? validateSetup(body.setup, phone) : {};
   if (sv.error) return { ok: false, error: sv.error };
+  const plan = PLANS.includes(body.plan) ? body.plan : 'basic';
+  const pkg = body.choice === 'trial' ? plan : body.choice;
+  // WebTara is part of Enterprise, so it is never sold on top of it.
+  const addons = ADDONS.filter((a) => Array.isArray(body.addons) && body.addons.includes(a) && !(a === 'webtara' && pkg === 'enterprise'));
   return {
     ok: true,
     lead: {
@@ -66,10 +71,10 @@ export function validateLead(body) {
       city: text(body.city, 60),
       lang: body.lang === 'hi' ? 'hi' : 'en',
       choice: body.choice,
-      plan: PLANS.includes(body.plan) ? body.plan : 'basic',
+      plan, addons,
       source: toSource(body.src),
       setup: sv.setup,
-      roi: { walkIns: num(body.walkIns), bill: num(body.bill), saved: num(body.saved), multiple: num(body.multiple), plan: PLANS.includes(body.plan) ? body.plan : 'basic' },
+      roi: { walkIns: num(body.walkIns), bill: num(body.bill), saved: num(body.saved), multiple: num(body.multiple), plan },
     },
   };
 }

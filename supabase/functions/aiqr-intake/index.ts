@@ -53,6 +53,7 @@ Deno.serve(async (req) => {
 
   // partner link: refuse when that partner's site is not live, its trial is off, or the package is not on sale there
   if (l.source.startsWith('partner:')) {
+    if (l.addons.length) return reply(req, 409, { ok: false, error: 'addons_not_sold' }); // partners sell packages only
     const { data: refusal, error: e0 } = await db.rpc('partner_signup_check', { p_source: l.source, p_choice: l.choice });
     if (e0) return reply(req, 500, { ok: false, error: 'save failed' });
     if (refusal) return reply(req, 409, { ok: false, error: refusal });
@@ -69,7 +70,7 @@ Deno.serve(async (req) => {
   const { data: existing } = await db.from('orders').select('id, step').eq('phone', l.phone).gte('created_at', monthAgo)
     .order('created_at', { ascending: false }).limit(1).maybeSingle();
 
-  const fields = { shop: l.shop, city: l.city, lang: l.lang, plan_choice: l.choice, roi: l.roi };
+  const fields = { shop: l.shop, city: l.city, lang: l.lang, plan_choice: l.choice, roi: l.roi, addons: l.addons };
   let error, orderId: string | undefined;
   const action = repeatAction(existing?.step);
   if (action === 'update') {

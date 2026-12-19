@@ -1,5 +1,5 @@
 // The order panel used by the team boards and the admin view.
-import { client, el, rpc, toast, fileUrl, uploadFile, requirementLabels, labelFor, columnsFor, isSpecialist, PACKAGE_LABEL, STEP_LABEL, TEAM_LABEL, PRICE } from './lib.js';
+import { client, el, rpc, toast, fileUrl, uploadFile, requirementLabels, labelFor, columnsFor, isSpecialist, PACKAGE_LABEL, STEP_LABEL, TEAM_LABEL, PRICE, ADDON_LABEL, orderTotal } from './lib.js';
 
 const SETUP_KEYS = ['name', 'business_name', 'location', 'logo', 'delivery_address', 'pincode', 'social_links', 'youtube', 'google_reviews', 'website', 'catalogue', 'menu', 'banner'];
 const FILE_KEYS = ['logo', 'catalogue', 'menu', 'banner'];
@@ -20,7 +20,7 @@ export async function openDetail(id, me, onChange) {
   const sb = await client();
   const [{ data: o }, { data: setup }, { data: files }, { data: hist }] = await Promise.all([
     // phone and payment are not readable by teams; phone comes from order_phone() below
-    sb.from('orders').select('id, order_no, shop, owner_name, city, lang, plan_choice, package, is_trial, step, source, claimed_by, step_entered_at, payment_status, live_at, courier, tracking_no, store_link, trial_ends_at, stand_paid_at, stand_shipped_at').eq('id', id).maybeSingle(),
+    sb.from('orders').select('id, order_no, shop, owner_name, city, lang, plan_choice, package, is_trial, step, source, claimed_by, step_entered_at, payment_status, live_at, courier, tracking_no, store_link, trial_ends_at, stand_paid_at, stand_shipped_at, roi, addons').eq('id', id).maybeSingle(),
     sb.from('order_setup').select('data').eq('order_id', id).maybeSingle(),
     sb.from('order_files').select('kind, path, at').eq('order_id', id).order('at'),
     sb.from('order_history').select('from_step, to_step, note, at').eq('order_id', id).order('at'),
@@ -35,7 +35,7 @@ export async function openDetail(id, me, onChange) {
   drawer = el('aside', { className: 'drawer', role: 'dialog', ariaLabel: 'Order ' + o.order_no });
   const head = el('div', { style: 'display:flex;justify-content:space-between;gap:8px;align-items:start' },
     el('div', null, el('h2', { textContent: o.shop }),
-      el('div', { className: 'muted', textContent: `${o.order_no} · ${o.is_trial ? 'Free trial' : PACKAGE_LABEL[o.package] || o.plan_choice} · ${STEP_LABEL[o.step] || o.step}` })),
+      el('div', { className: 'muted', textContent: `${o.order_no} · ${o.is_trial ? 'Free trial' : PACKAGE_LABEL[o.package] || o.plan_choice}${(o.addons || []).map((a) => ' + ' + ADDON_LABEL[a]).join('')} · ${STEP_LABEL[o.step] || o.step}` })),
     el('button', { type: 'button', className: 'btn small', textContent: 'Close', onclick: closeDetail }));
   drawer.append(head);
   if (partner) drawer.append(el('p', { className: 'tag amber', style: 'white-space:normal', textContent: `Sold by partner ${partner.name}. The customer pays the partner's price, not ours.` }));
@@ -93,29 +93,63 @@ export async function openDetail(id, me, onChange) {
 }
 
 // Every signup: the Onboarding team confirms payment (or the free trial) here.
+// Ticks for the add-ons; a partner order has none (partners sell packages only).
+function addonPicker(o, pkg, partner, onchange) {
+  if (partner) return { box: null, value: () => [] };
+  const boxes = Object.keys(ADDON_LABEL).map((a) => {
+    const b = el('input', { type: 'checkbox', checked: (o.addons || []).includes(a) });
+    b.onchange = onchange; b.dataset.addon = a; return b;
+  });
+  const sync = () => boxes.forEach((b) => { if (b.dataset.addon === 'webtara') { b.disabled = pkg.value === 'enterprise'; if (b.disabled) b.checked = false; } });
+  sync();
+  return {
+    box: el('div', { style: 'display:flex;gap:14px;flex-wrap:wrap' }, ...boxes.map((b) => el('label', { className: 'check' }, b, ADDON_LABEL[b.dataset.addon]))),
+    value: () => boxes.filter((b) => b.checked).map((b) => b.dataset.addon),
+    sync,
+  };
+}
+
+function packagePicker(prices, partner, chosen) {
+  const pkg = el('select', null, ...Object.keys(prices).map((p) => el('option', { value: p, textContent: partner ? `${p[0].toUpperCase() + p.slice(1)} · Rs ${prices[p].toLocaleString('en-IN')}` : PACKAGE_LABEL[p] })));
+  if (prices[chosen]) pkg.value = chosen;
+  pkg.setAttribute('aria-label', 'Package');
+  return pkg;
+}
+
 async function leadPanel({ o, id, act, partner }) {
-  const price = partner ? partner.prices[o.plan_choice] : PRICE[o.plan_choice];
-  const amt = el('input', { type: 'number', min: 0, value: price || '', placeholder: 'Amount paid (0 for trial)' });
+  const prices = partner ? partner.prices : PRICE;
+  const chosen = o.plan_choice === 'trial' ? (o.roi && o.roi.plan) || 'basic' : o.plan_choice;
+  const pkg = packagePicker(prices, partner, chosen);
+  const amt = el('input', { type: 'number', min: 0, placeholder: 'Amount paid (0 for trial)' });
   const ref = el('input', { type: 'text', placeholder: 'UPI or bank reference' });
   const trial = el('input', { type: 'checkbox', checked: o.plan_choice === 'trial' });
+  const note = el('small', { className: 'muted' });
+  const update = () => {
+    adds.sync && adds.sync();
+    amt.value = trial.checked ? 0 : orderTotal(pkg.value, adds.value(), prices);
+    note.textContent = trial.checked ? 'The 15-day trial is AIQR with Basic features. The package and add-ons start after payment.' : '';
+  };
+  const adds = addonPicker(o, pkg, partner, update);
+  pkg.onchange = update; trial.onchange = update; update();
   amt.setAttribute('aria-label', 'Amount paid'); ref.setAttribute('aria-label', 'Payment reference');
   return [el('h3', { textContent: 'Confirm the order' }),
-    el('p', { className: 'muted', style: 'margin:0', textContent: `Chose ${o.plan_choice === 'trial' ? 'the free trial' : PACKAGE_LABEL[o.plan_choice] || o.plan_choice}${partner && price ? ` at the partner's price of Rs ${price.toLocaleString('en-IN')}` : ''}. Confirm once payment or the trial is agreed on the call.` }),
-    el('div', { style: 'display:grid;gap:10px' }, amt, ref, el('label', { className: 'check' }, trial, 'Confirm as a free trial'),
+    el('p', { className: 'muted', style: 'margin:0', textContent: `Chose ${o.plan_choice === 'trial' ? 'the free trial' : PACKAGE_LABEL[o.plan_choice] || o.plan_choice}${partner ? ` (sold by ${partner.name}, at the partner's price)` : ''}. Pick what was agreed on the call, then confirm.` }),
+    el('div', { style: 'display:grid;gap:10px' }, pkg, adds.box, el('label', { className: 'check' }, trial, 'Confirm as a free trial'), note, amt, ref,
       el('button', { type: 'button', className: 'btn primary', textContent: 'Confirm order', onclick: () => act(async () => {
-        const step = await rpc('confirm_order', { p_order: id, p_amount: Number(amt.value) || 0, p_ref: ref.value, p_trial: trial.checked });
+        const step = await rpc('confirm_order', { p_order: id, p_amount: Number(amt.value) || 0, p_ref: ref.value, p_trial: trial.checked, p_package: pkg.value, p_addons: adds.value() });
         toast('Confirmed — now in ' + (STEP_LABEL[step] || step));
       }) })), ...(o.plan_choice === 'trial' ? standBlock({ o, id, act }) : [])];
 }
 
 async function requirementsPanel({ o, id, sb, labels, act }) {
   const [{ data: defs }, { data: items }] = await Promise.all([
-    sb.from('requirement_defs').select('key, label, required, sort').eq('package', o.package).order('sort'),
+    sb.from('requirement_defs').select('key, label, required, sort').in('package', [o.package, ...(o.addons || [])]).order('sort'),
     sb.from('requirement_items').select('key, value, status, note').eq('order_id', id),
   ]);
   const byKey = Object.fromEntries((items || []).map((i) => [i.key, i]));
   const save = (key, patch) => sb.from('requirement_items').upsert({ order_id: id, key, ...byKey[key], ...patch }).then(({ error }) => { if (error) throw new Error(error.message); });
-  const list = (defs || []).map((d) => {
+  const seen = new Set(); // Enterprise and an add-on can share a requirement
+  const list = (defs || []).filter((d) => !seen.has(d.key) && seen.add(d.key)).map((d) => {
     const it = byKey[d.key] || { value: '', status: 'pending', note: '' };
     const value = el('textarea', { value: it.value, placeholder: 'What the owner gave', rows: 2 });
     value.setAttribute('aria-label', d.label);
@@ -180,15 +214,17 @@ async function printPanel({ o, id, files, act }) {
 function trialDecision({ o, id, act, partner }) {
   // a partner order can only move to packages that partner sells, at its price
   const prices = partner ? partner.prices : PRICE;
-  const pkg = el('select', null, ...Object.keys(prices).map((p) => el('option', { value: p, textContent: partner ? `${p[0].toUpperCase() + p.slice(1)} · Rs ${prices[p].toLocaleString('en-IN')}` : PACKAGE_LABEL[p] })));
-  const amt = el('input', { type: 'number', min: 1, value: prices[pkg.value] || '', placeholder: 'Amount paid' });
+  const pkg = packagePicker(prices, partner, (o.roi && o.roi.plan) || 'basic');
+  const amt = el('input', { type: 'number', min: 1, placeholder: 'Amount paid' });
   const ref = el('input', { type: 'text', placeholder: 'UPI or bank reference' });
-  pkg.onchange = () => { amt.value = prices[pkg.value]; };
-  [[pkg, 'Package'], [amt, 'Amount paid'], [ref, 'Payment reference']].forEach(([x, l]) => x.setAttribute('aria-label', l));
+  const update = () => { adds.sync && adds.sync(); amt.value = orderTotal(pkg.value, adds.value(), prices); };
+  const adds = addonPicker(o, pkg, partner, update);
+  pkg.onchange = update; update();
+  [[amt, 'Amount paid'], [ref, 'Payment reference']].forEach(([x, l]) => x.setAttribute('aria-label', l));
   return [el('h3', { textContent: 'Owner paid?' }),
-    el('div', { style: 'display:grid;gap:10px' }, pkg, amt, ref,
+    el('div', { style: 'display:grid;gap:10px' }, pkg, adds.box, amt, ref,
       el('button', { type: 'button', className: 'btn primary', textContent: 'Record payment', onclick: () => act(async () => {
-        const step = await rpc('record_trial_payment', { p_order: id, p_package: pkg.value, p_amount: Number(amt.value) || 0, p_ref: ref.value });
+        const step = await rpc('record_trial_payment', { p_order: id, p_package: pkg.value, p_amount: Number(amt.value) || 0, p_ref: ref.value, p_addons: adds.value() });
         toast('Paid — now in ' + (STEP_LABEL[step] || step));
       }) }),
       el('button', { type: 'button', className: 'btn', textContent: 'Did not pay — close the trial', onclick: () => {

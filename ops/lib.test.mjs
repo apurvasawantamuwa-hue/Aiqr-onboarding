@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert';
-import { columnsFor, waitedLabel, sortCards, friendlyError, homeFor, filterCards } from './lib.js';
+import { columnsFor, waitedLabel, sortCards, friendlyError, homeFor, filterCards, orderTotal } from './lib.js';
 
 test('columnsFor gives each role its own steps', () => {
   assert.deepStrictEqual(columnsFor('production'), ['lead', 'requirements', 'trial', 'trial_ended']);
@@ -71,4 +71,16 @@ test('friendlyError explains partner price rules', () => {
 test('friendlyError explains partner payment errors', () => {
   assert.equal(friendlyError('partner price is 7000'), 'This is a partner order: the amount must be the partner\'s price, Rs 7,000.');
   assert.equal(friendlyError('partner does not sell this package'), 'This partner does not sell that package. Pick one on their price list.');
+});
+
+test('orderTotal adds the add-ons to the package price, WebTara free with Enterprise', () => {
+  assert.equal(orderTotal('basic', ['webtara', 'crocodial']), 18000);
+  assert.equal(orderTotal('enterprise', ['webtara', 'appointo']), 35000);
+  assert.equal(orderTotal('startup', []), 10000);
+  assert.equal(orderTotal('basic', [], { basic: 7000 }), 7000);
+});
+
+test('friendlyError explains add-on errors', () => {
+  assert.match(friendlyError('webtara is included in enterprise'), /WebTara is already part of Enterprise/);
+  assert.match(friendlyError('partner links sell packages only'), /Partners sell packages only/);
 });

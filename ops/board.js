@@ -1,5 +1,5 @@
 // Team board: production, deployment or dispatch, from the signed-in user's role.
-import { requireRole, fetchCards, columnsFor, filterCards, isSpecialist, waitedLabel, client, el, toast, avatar, mountShell, STEP_LABEL, PACKAGE_LABEL, TEAM_LABEL } from './lib.js';
+import { requireRole, fetchCards, columnsFor, filterCards, isSpecialist, waitedLabel, client, el, toast, avatar, mountShell, STEP_LABEL, PACKAGE_LABEL, TEAM_LABEL, ADDON_LABEL } from './lib.js';
 import { openDetail } from './detail.js';
 
 const me = await requireRole(['production', 'deployment', 'dispatch', 'admin']);
@@ -77,6 +77,7 @@ function card(c) {
     el('div', { className: 'row2' },
       el('span', { className: 'tag plain', textContent: c.is_trial ? 'Free trial' : PACKAGE_LABEL[c.package || c.plan_choice] || 'Free trial' }),
       c.partner_name ? el('span', { className: 'tag amber', textContent: 'Partner: ' + c.partner_name }) : null,
+      ...(c.addons || []).map((a) => el('span', { className: 'tag plain', textContent: '+ ' + ADDON_LABEL[a] })),
       c.is_trial ? el('span', { className: 'tag green', textContent: c.step === 'trial' && c.trial_ends_at ? daysLeft(c.trial_ends_at) : 'Trial' }) : null,
       ...(c.open_teams || []).filter((t) => t !== 'mapping').map((t) => el('span', { className: 'tag plain', textContent: TEAM_LABEL[t] + ' tasks' })),
       c.stand_due ? el('span', { className: 'tag amber', textContent: 'Trial stand to ship' }) : null,
