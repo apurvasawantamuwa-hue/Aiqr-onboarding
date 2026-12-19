@@ -67,3 +67,8 @@ test('friendlyError explains partner price rules', () => {
   assert.match(friendlyError('price must be a whole number: startup'), /Startup.*whole rupees/);
   assert.match(friendlyError('price too high: basic'), /Basic.*at most/);
 });
+
+test('friendlyError explains partner payment errors', () => {
+  assert.equal(friendlyError('partner price is 7000'), 'This is a partner order: the amount must be the partner\'s price, Rs 7,000.');
+  assert.equal(friendlyError('partner does not sell this package'), 'This partner does not sell that package. Pick one on their price list.');
+});

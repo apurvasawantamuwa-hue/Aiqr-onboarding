@@ -28,6 +28,7 @@ export async function openDetail(id, me, onChange) {
   if (!o) { toast('This order is with another team now. Refresh the board.', true); onChange && onChange(); return; }
   const data = (setup && setup.data) || {};
   const labels = await requirementLabels();
+  const partner = o.source && o.source.startsWith('partner:') ? await rpc('order_partner', { p_order: id }) : null;
   const refresh = () => { onChange && onChange(); openDetail(id, me, onChange); };
   const act = async (fn, okText) => { try { await fn(); if (okText) toast(okText); refresh(); } catch (e) { toast(e.message, true); } };
 
@@ -37,6 +38,7 @@ export async function openDetail(id, me, onChange) {
       el('div', { className: 'muted', textContent: `${o.order_no} · ${o.is_trial ? 'Free trial' : PACKAGE_LABEL[o.package] || o.plan_choice} · ${STEP_LABEL[o.step] || o.step}` })),
     el('button', { type: 'button', className: 'btn small', textContent: 'Close', onclick: closeDetail }));
   drawer.append(head);
+  if (partner) drawer.append(el('p', { className: 'tag amber', style: 'white-space:normal', textContent: `Sold by partner ${partner.name}. The customer pays the partner's price, not ours.` }));
   if (me.viewingAs) drawer.append(el('p', { className: 'tag amber', style: 'white-space:normal', textContent: 'Showing what this team sees. Anything you do here is saved under your admin login.' }));
   if (!o.claimed_by && me.role !== 'admin') drawer.append(el('button', { type: 'button', className: 'btn', textContent: 'Claim this order', onclick: () => act(() => rpc('claim_order', { p_order: id }), 'Claimed') }));
 
@@ -79,7 +81,7 @@ export async function openDetail(id, me, onChange) {
   const panel = isSpecialist(me.team) ? tasksOnlyPanel
     : { lead: leadPanel, requirements: requirementsPanel, deployment: deploymentPanel, trial: trialPanel, trial_ended: trialEndedPanel, print: printPanel, dispatch: dispatchPanel }[o.step];
   if (panel && canAct) {
-    drawer.append(...await panel({ o, id, sb, labels, files: files || [], act, me }));
+    drawer.append(...await panel({ o, id, sb, labels, files: files || [], act, me, partner }));
   }
 
   drawer.append(el('h3', { textContent: 'Files' }), files && files.length
@@ -91,13 +93,14 @@ export async function openDetail(id, me, onChange) {
 }
 
 // Every signup: the Onboarding team confirms payment (or the free trial) here.
-async function leadPanel({ o, id, act }) {
-  const amt = el('input', { type: 'number', min: 0, value: PRICE[o.plan_choice] || '', placeholder: 'Amount paid (0 for trial)' });
+async function leadPanel({ o, id, act, partner }) {
+  const price = partner ? partner.prices[o.plan_choice] : PRICE[o.plan_choice];
+  const amt = el('input', { type: 'number', min: 0, value: price || '', placeholder: 'Amount paid (0 for trial)' });
   const ref = el('input', { type: 'text', placeholder: 'UPI or bank reference' });
   const trial = el('input', { type: 'checkbox', checked: o.plan_choice === 'trial' });
   amt.setAttribute('aria-label', 'Amount paid'); ref.setAttribute('aria-label', 'Payment reference');
   return [el('h3', { textContent: 'Confirm the order' }),
-    el('p', { className: 'muted', style: 'margin:0', textContent: `Chose ${o.plan_choice === 'trial' ? 'the free trial' : PACKAGE_LABEL[o.plan_choice] || o.plan_choice}. Confirm once payment or the trial is agreed on the call.` }),
+    el('p', { className: 'muted', style: 'margin:0', textContent: `Chose ${o.plan_choice === 'trial' ? 'the free trial' : PACKAGE_LABEL[o.plan_choice] || o.plan_choice}${partner && price ? ` at the partner's price of Rs ${price.toLocaleString('en-IN')}` : ''}. Confirm once payment or the trial is agreed on the call.` }),
     el('div', { style: 'display:grid;gap:10px' }, amt, ref, el('label', { className: 'check' }, trial, 'Confirm as a free trial'),
       el('button', { type: 'button', className: 'btn primary', textContent: 'Confirm order', onclick: () => act(async () => {
         const step = await rpc('confirm_order', { p_order: id, p_amount: Number(amt.value) || 0, p_ref: ref.value, p_trial: trial.checked });
@@ -174,11 +177,13 @@ async function printPanel({ o, id, files, act }) {
 }
 
 // Free trial: Deployment ends it at 100 customers (the 15-day end is automatic); the Onboarding team records payment or closes it.
-function trialDecision({ o, id, act }) {
-  const pkg = el('select', null, ...Object.keys(PRICE).map((p) => el('option', { value: p, textContent: PACKAGE_LABEL[p] })));
-  const amt = el('input', { type: 'number', min: 1, value: PRICE.basic, placeholder: 'Amount paid' });
+function trialDecision({ o, id, act, partner }) {
+  // a partner order can only move to packages that partner sells, at its price
+  const prices = partner ? partner.prices : PRICE;
+  const pkg = el('select', null, ...Object.keys(prices).map((p) => el('option', { value: p, textContent: partner ? `${p[0].toUpperCase() + p.slice(1)} · Rs ${prices[p].toLocaleString('en-IN')}` : PACKAGE_LABEL[p] })));
+  const amt = el('input', { type: 'number', min: 1, value: prices[pkg.value] || '', placeholder: 'Amount paid' });
   const ref = el('input', { type: 'text', placeholder: 'UPI or bank reference' });
-  pkg.onchange = () => { amt.value = PRICE[pkg.value]; };
+  pkg.onchange = () => { amt.value = prices[pkg.value]; };
   [[pkg, 'Package'], [amt, 'Amount paid'], [ref, 'Payment reference']].forEach(([x, l]) => x.setAttribute('aria-label', l));
   return [el('h3', { textContent: 'Owner paid?' }),
     el('div', { style: 'display:grid;gap:10px' }, pkg, amt, ref,

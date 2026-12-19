@@ -76,6 +76,7 @@ function card(c) {
     el('div', { className: 'row1' }, el('span', { className: 'shop', textContent: c.shop }), el('span', { className: 'no', textContent: c.order_no })),
     el('div', { className: 'row2' },
       el('span', { className: 'tag plain', textContent: c.is_trial ? 'Free trial' : PACKAGE_LABEL[c.package || c.plan_choice] || 'Free trial' }),
+      c.partner_name ? el('span', { className: 'tag amber', textContent: 'Partner: ' + c.partner_name }) : null,
       c.is_trial ? el('span', { className: 'tag green', textContent: c.step === 'trial' && c.trial_ends_at ? daysLeft(c.trial_ends_at) : 'Trial' }) : null,
       ...(c.open_teams || []).filter((t) => t !== 'mapping').map((t) => el('span', { className: 'tag plain', textContent: TEAM_LABEL[t] + ' tasks' })),
       c.stand_due ? el('span', { className: 'tag amber', textContent: 'Trial stand to ship' }) : null,

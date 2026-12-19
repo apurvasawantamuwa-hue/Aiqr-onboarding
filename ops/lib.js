@@ -62,6 +62,9 @@ export function friendlyError(message, labels = {}) {
     return ({ 'price below fixed price': pkg + ' price is less than Amuwa\'s price for it.', 'no fixed price yet': pkg + ' is not on sale yet: Amuwa has not set its price.',
       'price must be a whole number': pkg + ' price must be in whole rupees.', 'price too high': pkg + ' price can be at most Rs 10,00,000.' })[price[1]];
   }
+  const pp = m.match(/partner price is (\d+)/);
+  if (pp) return `This is a partner order: the amount must be the partner's price, Rs ${Number(pp[1]).toLocaleString('en-IN')}.`;
+  if (m.includes('partner does not sell this package')) return 'This partner does not sell that package. Pick one on their price list.';
   if (m.includes('trial production is off')) return 'Free trials are switched off. Admin can switch them on in Settings.';
   if (m.includes('not your step')) return 'This order is with another team now. Refresh the board.';
   return m;
