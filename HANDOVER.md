@@ -129,6 +129,13 @@ Sign-in page:
 
 More screenshots from the owner (board, admin, partner page) may be added to this list.
 
+**Rollout and staying on time (design approved 19 Dec, not built)**
+
+Design: `docs/superpowers/specs/2026-12-19-rollout-and-on-time-design.md` (local only). Owner's decisions: Onboarding team goes first; other teams check their boards once or twice a day; warnings on each person's board plus a daily at-risk list for the owner (WhatsApp reminders later); people claim orders themselves and the owner gets a load view; training is a 15-minute call per team plus a help panel in the system; built in two packs.
+- Pack A (before Onboarding starts): the 13 UI fixes above, "Due today" and "Late" clocks with due-first sorting and counts, a "Recently handed on" list for Onboarding, a help panel per team, day-one checks (logins tried, demo orders removed on the owner's yes, script version strings).
+- Pack B (first week or two): at-risk list on the admin Today screen, load view with moving an order to another person, step time limits once sir confirms them.
+- Next: write the Pack A build plan, then build, check and push on the owner's yes.
+
 **Housekeeping**
 - Tell the frontend developer about the edits to `ops/detail.js`, `ops/board.js`, `ops/lib.js` and `ops/ops.css` (phases 1 to 3).
 - 13 "(Demo)" orders with phones 9000000000 to 9000000012, plus test history lines on Patil Opticals, are still in the live database. Remove when the owner says: `delete from aiqr.orders where phone like '90000000%';`
@@ -138,7 +145,7 @@ More screenshots from the owner (board, admin, partner page) may be added to thi
 
 1. Ask WebTara for its intake address; then build the small sender that delivers the queued WebTara messages.
 2. When the invoice template, number series and accountant's answers arrive: write the phase 4 plan from `docs/superpowers/specs/2026-12-19-team-deliverables-design.md` (section 7A), build, test, apply and push.
-3. Meanwhile: the UI polish list above (mock-up of the sign-in page first), team-login checks, re-run the older suites, add version strings to the `ops/` scripts, and tell the frontend developer.
+3. Write the Pack A build plan (rollout design), then build it; it includes the UI polish list above (mock-up of the sign-in page first), team-login checks, re-run the older suites, add version strings to the `ops/` scripts, and tell the frontend developer.
 
 ## 8. Rules and warnings
 
