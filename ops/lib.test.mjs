@@ -9,7 +9,7 @@ test('columnsFor gives each role its own steps', () => {
   assert.deepStrictEqual(columnsFor('deployment', 'whatsapp'), ['requirements', 'deployment', 'print', 'dispatch']);
   assert.deepStrictEqual(columnsFor('deployment', 'meta'), ['requirements', 'deployment', 'print', 'dispatch']);
   assert.deepStrictEqual(columnsFor('deployment', 'support'), ['trial', 'trial_ended', 'print', 'dispatch']);
-  assert.deepStrictEqual(columnsFor('dispatch'), ['print', 'dispatch']);
+  assert.deepStrictEqual(columnsFor('dispatch'), ['trial', 'trial_ended', 'print', 'dispatch']);
   assert.deepStrictEqual(columnsFor('admin'), ['lead', 'requirements', 'deployment', 'trial', 'trial_ended', 'print', 'dispatch']);
   assert.deepStrictEqual(columnsFor('onboarding'), []);
 });
@@ -54,4 +54,7 @@ test('filterCards narrows the board by chip, package, team and search', () => {
   assert.deepStrictEqual(ids({ pkg: 'trial' }), ['c']);
   assert.deepStrictEqual(ids({ team: 'whatsapp' }), ['a']);
   assert.deepStrictEqual(ids({ term: 'aq-2' }), ['b']);
+  // Dispatch sees a trial only when its Rs 199 stand is waiting to ship
+  assert.deepStrictEqual(ids({ standOnly: true }), ['a', 'b']);
+  assert.deepStrictEqual(filterCards([{ ...cards[2], step: 'trial', stand_due: true }], { standOnly: true }).length, 1);
 });

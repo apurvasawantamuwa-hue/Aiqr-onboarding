@@ -53,7 +53,7 @@ function paintFlow() {
 
 function paint() {
   const term = q.value.trim();
-  const shown = filterCards(cards, { term, chip, pkg: pkg.value, team: isSpecialist(view.team) ? view.team : null, me: me.id });
+  const shown = filterCards(cards, { term, chip, pkg: pkg.value, team: isSpecialist(view.team) ? view.team : null, me: me.id, standOnly: view.role === 'dispatch' });
   const filtered = term || chip !== 'all' || pkg.value;
   paintFlow();
   board.replaceChildren(...columnsFor(view.role, view.team).map((step) => {
@@ -78,6 +78,7 @@ function card(c) {
       el('span', { className: 'tag plain', textContent: c.is_trial ? 'Free trial' : PACKAGE_LABEL[c.package || c.plan_choice] || 'Free trial' }),
       c.is_trial ? el('span', { className: 'tag green', textContent: c.step === 'trial' && c.trial_ends_at ? daysLeft(c.trial_ends_at) : 'Trial' }) : null,
       ...(c.open_teams || []).filter((t) => t !== 'mapping').map((t) => el('span', { className: 'tag plain', textContent: TEAM_LABEL[t] + ' tasks' })),
+      c.stand_due ? el('span', { className: 'tag amber', textContent: 'Trial stand to ship' }) : null,
       c.overdue ? el('span', { className: 'tag red', textContent: 'Overdue' }) : null,
       c.step === 'lead' ? el('span', { className: 'tag amber', textContent: c.plan_choice === 'trial' ? 'Trial to confirm' : 'Payment to confirm' })
         : c.missing_count ? el('span', { className: 'tag amber', textContent: c.missing_count + ' to do' }) : el('span', { className: 'tag green', textContent: 'Ready' }),

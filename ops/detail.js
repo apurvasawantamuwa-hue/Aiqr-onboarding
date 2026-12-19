@@ -20,7 +20,7 @@ export async function openDetail(id, me, onChange) {
   const sb = await client();
   const [{ data: o }, { data: setup }, { data: files }, { data: hist }] = await Promise.all([
     // phone and payment are not readable by teams; phone comes from order_phone() below
-    sb.from('orders').select('id, order_no, shop, owner_name, city, lang, plan_choice, package, is_trial, step, source, claimed_by, step_entered_at, payment_status, live_at, courier, tracking_no, store_link, trial_ends_at').eq('id', id).maybeSingle(),
+    sb.from('orders').select('id, order_no, shop, owner_name, city, lang, plan_choice, package, is_trial, step, source, claimed_by, step_entered_at, payment_status, live_at, courier, tracking_no, store_link, trial_ends_at, stand_paid_at, stand_shipped_at').eq('id', id).maybeSingle(),
     sb.from('order_setup').select('data').eq('order_id', id).maybeSingle(),
     sb.from('order_files').select('kind, path, at').eq('order_id', id).order('at'),
     sb.from('order_history').select('from_step, to_step, note, at').eq('order_id', id).order('at'),
@@ -102,7 +102,7 @@ async function leadPanel({ o, id, act }) {
       el('button', { type: 'button', className: 'btn primary', textContent: 'Confirm order', onclick: () => act(async () => {
         const step = await rpc('confirm_order', { p_order: id, p_amount: Number(amt.value) || 0, p_ref: ref.value, p_trial: trial.checked });
         toast('Confirmed — now in ' + (STEP_LABEL[step] || step));
-      }) }))];
+      }) })), ...(o.plan_choice === 'trial' ? standBlock({ o, id, act }) : [])];
 }
 
 async function requirementsPanel({ o, id, sb, labels, act }) {
@@ -193,15 +193,42 @@ function trialDecision({ o, id, act }) {
 
 async function trialPanel(ctx) {
   const { o, id, act, me } = ctx;
+  if (me.role === 'dispatch') return standShipPanel(ctx);
   const out = [el('h3', { textContent: 'On trial' }),
     el('p', { className: 'muted', style: 'margin:0', textContent: o.trial_ends_at ? 'Trial ends on ' + new Date(o.trial_ends_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'long' }) + ', or at 100 customers.' : 'Basic features only, no stand.' })];
   if (me.role === 'deployment' || me.role === 'admin') out.push(el('button', { type: 'button', className: 'btn', textContent: '100 customers reached — end trial', onclick: () => act(() => rpc('end_trial', { p_order: id }), 'Trial ended — the Onboarding team will call the owner') }));
-  if (me.role === 'production' || me.role === 'admin') out.push(...trialDecision(ctx));
+  if (me.role === 'production' || me.role === 'admin') out.push(...standBlock(ctx), ...trialDecision(ctx));
   return out;
 }
 
 async function trialEndedPanel(ctx) {
-  return [el('p', { className: 'muted', style: 'margin:0', textContent: 'The trial is over. Call the owner, then record the payment or close it.' }), ...trialDecision(ctx)];
+  if (ctx.me.role === 'dispatch') return standShipPanel(ctx);
+  return [...standBlock(ctx), el('p', { className: 'muted', style: 'margin:0', textContent: 'The trial is over. Call the owner, then record the payment or close it.' }), ...trialDecision(ctx)];
+}
+
+// Optional Rs 199 stand for a trial owner: the Onboarding team records the payment, Dispatch ships it during the trial.
+function standBlock({ o, id, act }) {
+  if (o.stand_shipped_at) return [el('p', { className: 'tag green', style: 'white-space:normal', textContent: 'Rs 199 stand shipped' + (o.tracking_no ? ' · ' + (o.courier || '') + ' ' + o.tracking_no : '') })];
+  if (o.stand_paid_at) return [el('p', { className: 'tag amber', style: 'white-space:normal', textContent: 'Rs 199 stand bought · Dispatch will print and ship it once the trial starts' })];
+  const ref = el('input', { type: 'text', placeholder: 'UPI or bank reference for Rs 199' });
+  ref.setAttribute('aria-label', 'Stand payment reference');
+  return [el('h3', { textContent: 'Stand (optional, Rs 199)' }), ref,
+    el('button', { type: 'button', className: 'btn', textContent: 'Owner paid Rs 199 for the stand', onclick: () => act(() => rpc('record_trial_stand', { p_order: id, p_ref: ref.value }), 'Stand recorded — Dispatch will ship it') })];
+}
+
+async function standShipPanel({ o, id, files, act }) {
+  const photo = el('input', { type: 'file', accept: '.png,.jpg,.jpeg,.webp' });
+  photo.onchange = () => photo.files[0] && act(() => uploadFile(id, 'stand_photo', photo.files[0]), 'Stand photo uploaded');
+  const courier = el('input', { type: 'text', value: o.courier || '', placeholder: 'Courier name' });
+  const track = el('input', { type: 'text', value: o.tracking_no || '', placeholder: 'Tracking number' });
+  courier.setAttribute('aria-label', 'Courier'); track.setAttribute('aria-label', 'Tracking number');
+  const qr = files.filter((f) => f.kind === 'qr').pop();
+  return [el('h3', { textContent: 'Trial stand: print and ship' }),
+    el('p', { className: 'muted', style: 'margin:0', textContent: 'The owner paid Rs 199 for the stand during the free trial. Print it with their AIQR QR and ship it; the order stays On trial.' }),
+    el('p', { style: 'font-size:22px;font-weight:800;margin:0;color:var(--gold-2)', textContent: o.shop }),
+    qr ? el('div', null, 'QR file: ', await linkTo(qr.path, 'download')) : el('p', { className: 'err', textContent: 'No QR file yet. Ask deployment.' }),
+    el('label', null, 'Photo of the finished stand', photo), courier, track,
+    el('button', { type: 'button', className: 'btn primary', textContent: 'Stand shipped', onclick: () => act(() => rpc('set_dispatch', { p_order: id, p_courier: courier.value, p_tracking: track.value }), 'Shipped — the owner gets the tracking number') })];
 }
 
 async function dispatchPanel({ o, id, act }) {

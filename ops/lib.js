@@ -13,11 +13,11 @@ const FIXED_LABELS = {
 
 export const isSpecialist = (team) => !!team && team !== 'mapping';
 export function columnsFor(role, team) {
-  // Every signup starts with the Onboarding team (role 'production'), which also decides ended trials; Dispatch prints.
+  // Every signup starts with the Onboarding team (role 'production'), which also decides ended trials; Dispatch prints, including Rs 199 trial stands.
   // Other Deployment teams follow their orders until their tasks are done; Customer support starts once the AIQR is set up.
   if (role === 'deployment' && team === 'support') return ['trial', 'trial_ended', 'print', 'dispatch'];
   if (role === 'deployment' && isSpecialist(team)) return ['requirements', 'deployment', 'print', 'dispatch'];
-  return ({ production: ['lead', 'requirements', 'trial', 'trial_ended'], deployment: ['deployment', 'trial'], dispatch: ['print', 'dispatch'],
+  return ({ production: ['lead', 'requirements', 'trial', 'trial_ended'], deployment: ['deployment', 'trial'], dispatch: ['trial', 'trial_ended', 'print', 'dispatch'],
     admin: ['lead', 'requirements', 'deployment', 'trial', 'trial_ended', 'print', 'dispatch'] })[role] || [];
 }
 export const TEAM_LABEL = { mapping: 'Mapping', meta: 'Meta verification', whatsapp: 'WhatsApp', website: 'Website', support: 'Customer support' };
@@ -40,12 +40,12 @@ export function sortCards(cards) {
 }
 
 // Board filters. chip: all | mine | unclaimed | overdue; pkg: a package or 'trial'; team: a specialist team.
-export function filterCards(cards, { term = '', chip = 'all', pkg = '', team = null, me = null } = {}) {
+export function filterCards(cards, { term = '', chip = 'all', pkg = '', team = null, me = null, standOnly = false } = {}) {
   const t = term.trim().toLowerCase();
   return cards.filter((c) => (!t || c.shop.toLowerCase().includes(t) || c.order_no.toLowerCase().includes(t))
     && (chip !== 'mine' || c.claimed_by === me) && (chip !== 'unclaimed' || !c.claimed_by) && (chip !== 'overdue' || c.overdue)
     && (!pkg || (pkg === 'trial' ? c.is_trial : !c.is_trial && c.package === pkg))
-    && (!team || (c.open_teams || []).includes(team)));
+    && (!team || (c.open_teams || []).includes(team)) && (!standOnly || !c.is_trial || c.stand_due));
 }
 
 export function labelFor(key, labels = {}) { return labels[key] || FIXED_LABELS[key] || key; }
