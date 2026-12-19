@@ -84,20 +84,38 @@ Everything up to commit `79c12ff` is applied, deployed and live:
 - Refunds only when the problem is on Amuwa's side; the partner's share is then taken back (rare).
 - Partners decide whether they offer a free trial. Amuwa's fixed partner price is decided later.
 
-## 6. Open items and blockers
+## 6. Open items and blockers (updated 19 Dec 2026, end of day)
 
-- Rule for the future: when pages need a new database function, apply the migration first, then push to `gh-pages`.
-- Final whole-change review of phase 1 not done yet (planned after applying).
-- Phase 3 is live. Open: WebTara's intake address and who sends the queued WebTara messages. Then phase 4 (invoices: waiting on the template, number series and the accountant's answer on partner names and "Amuwa Infotech" vs "Amuwa Corporation").
-- WhatsApp sender (messages only queue for now), Razorpay and partner payouts, branding (sir), cache-busting version strings on `ops/` scripts.
-- 13 "(Demo)" orders with phones 9000000000 to 9000000012 are still in the live database. Remove when the owner says: `delete from aiqr.orders where phone like '90000000%';`
-- Not re-run on the latest version: the full ₹199 stand suite and the workflow suite. The signed-in screens were never checked visually (needs a staff login).
+Phases 1, 2 and 3 of the team deliverables design are built, applied (migrations `0018` to `0021`) and live. Still open:
+
+**Waiting on someone else**
+- **WebTara hand-over:** WebTara's intake address, and who sends the queued `webtara_handover` / `webtara_start` messages in `aiqr.outbox`. Until then nothing reaches WebTara.
+- **Phase 4, invoices:** waiting on the invoice template, the number series, and the accountant's answer on partner names and "Amuwa Infotech" vs "Amuwa Corporation". Decided already: GST-inclusive, partner name shown, we send it ourselves on WhatsApp.
+- **Task time limits** per step: sir to confirm once operations are known.
+- **Branding** of the dashboards: sir.
+- **Razorpay keys** and **partner payout** rules: sir or the owner (keys go into Supabase secrets, typed by the owner).
+
+**Not built yet**
+- WhatsApp sender: messages only queue in `outbox` for now (a WhatsApp webhook is expected).
+- Razorpay online payments and partner payouts.
+- Version strings on the `ops/` scripts, so staff stop getting old pages for up to 10 minutes after each push.
+
+**Checks not done**
+- Signed-in checks with Meta, Website, Mapping and WhatsApp team logins (only admin was checked).
+- On a test order: a real GST number, a document upload, a brochure upload, and the "Send to WebTara" / "Start building" buttons (covered by database tests only).
+- Older suites not re-run on the latest version: the Rs 199 stand suite and the workflow suite. Final whole-change review of phases 1 to 3.
+- The order panel is a little wider than a narrow window (a sideways scrollbar showed); not checked whether that is new.
+
+**Housekeeping**
+- Tell the frontend developer about the edits to `ops/detail.js`, `ops/board.js`, `ops/lib.js` and `ops/ops.css` (phases 1 to 3).
+- 13 "(Demo)" orders with phones 9000000000 to 9000000012, plus test history lines on Patil Opticals, are still in the live database. Remove when the owner says: `delete from aiqr.orders where phone like '90000000%';`
+- Rule: when pages need a new database change, apply the migration first, then push to `gh-pages`.
 
 ## 7. Next steps, in order
 
-1. Done: 0018 applied (46 task types set, 64 existing ticks kept) and pages live.
-2. Sign in as a staff member (the owner or sir does the sign-in) and hand in one task of each type on a demo order.
-3. Write the phase 2 plan from `docs/superpowers/specs/2026-12-19-team-deliverables-design.md`.
+1. Ask WebTara for its intake address; then build the small sender that delivers the queued WebTara messages.
+2. When the invoice template, number series and accountant's answers arrive: write the phase 4 plan from `docs/superpowers/specs/2026-12-19-team-deliverables-design.md` (section 7A), build, test, apply and push.
+3. Meanwhile: team-login checks, re-run the older suites, add version strings to the `ops/` scripts, and tell the frontend developer.
 
 ## 8. Rules and warnings
 
