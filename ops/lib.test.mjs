@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert';
-import { columnsFor, waitedLabel, sortCards, friendlyError, homeFor, filterCards, orderTotal, deliveredText } from './lib.js';
+import { columnsFor, waitedLabel, sortCards, friendlyError, homeFor, filterCards, orderTotal, deliveredText, dueLabel } from './lib.js';
 
 test('columnsFor gives each role its own steps', () => {
   assert.deepStrictEqual(columnsFor('production'), ['lead', 'requirements', 'trial', 'trial_ended']);
@@ -91,4 +91,13 @@ test('deliveredText says what was handed in', () => {
   assert.equal(deliveredText({ kind: 'choice', value: 'approved', note: 'Swarna Jewellers', done: true, done_at: '2026-12-20T10:00:00Z' }), 'Approved: Swarna Jewellers · 20 Dec');
   assert.equal(deliveredText({ kind: 'yes', value: null, done: true, done_at: null }), 'Done');
   assert.equal(deliveredText({ kind: 'text', value: null, done: false }), '');
+});
+
+test('dueLabel shows the due date only while the order is not ready', () => {
+  assert.equal(dueLabel({ due_at: '2026-12-22T12:30:00Z', step: 'deployment' }), 'Due 22 Dec');
+  assert.equal(dueLabel({ due_at: '2026-12-22T12:30:00Z', step: 'print' }), '');
+  assert.equal(dueLabel({ due_at: null, step: 'lead' }), '');
+});
+test('the Overdue chip also shows late orders', () => {
+  assert.equal(filterCards([{ late: true, overdue: false, shop: 'a' }, { late: false, overdue: false, shop: 'b' }], { chip: 'overdue' }).length, 1);
 });

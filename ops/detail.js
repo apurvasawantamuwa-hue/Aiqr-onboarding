@@ -1,7 +1,7 @@
 // The order panel used by the team boards and the admin view.
 import { client, el, rpc, toast, fileUrl, uploadFile, requirementLabels, labelFor, columnsFor, isSpecialist, PACKAGE_LABEL, STEP_LABEL, TEAM_LABEL, PRICE, ADDON_LABEL, orderTotal, deliveredText } from './lib.js';
 
-const SETUP_KEYS = ['name', 'business_name', 'location', 'logo', 'delivery_address', 'pincode', 'social_links', 'youtube', 'google_reviews', 'website', 'catalogue', 'menu', 'banner'];
+const SETUP_KEYS = ['name', 'business_name', 'email', 'whatsapp', 'location', 'logo', 'instagram', 'facebook', 'google_reviews', 'youtube', 'website', 'other_links', 'social_links', 'catalogue', 'menu', 'banner', 'delivery_address', 'pincode'];
 const FILE_KEYS = ['logo', 'catalogue', 'menu', 'banner'];
 const REQUIRED = ['name', 'business_name', 'location', 'logo', 'delivery_address', 'pincode']; // the step gate in 0002_rules.sql
 let drawer;
@@ -52,6 +52,7 @@ export async function openDetail(id, me, onChange) {
   const kv = el('dl', { className: 'kv' });
   for (const k of SETUP_KEYS) {
     const v = data[k];
+    if (editable && k === 'social_links' && !v) continue; // old field: kept only where it already has data
     if (editable) {
       let input;
       if (FILE_KEYS.includes(k)) {
@@ -77,6 +78,37 @@ export async function openDetail(id, me, onChange) {
   if (canAct) o.phone = await rpc('order_phone', { p_order: id });
   if (o.phone) kv.append(el('dt', { textContent: 'Phone' }), el('dd', null, o.phone, copyBtn(o.phone)));
   drawer.append(el('h3', { textContent: 'Owner details' }), kv.children.length ? kv : el('p', { className: 'muted', textContent: 'Not filled in yet. The Onboarding team adds these on a call with the owner.' }));
+
+  // GST and documents: the database shows them only to the Onboarding team, Meta and admin
+  if (['production', 'admin'].includes(me.role) || me.team === 'meta') {
+    const { data: priv } = await sb.from('order_private').select('gstin, gst_name, document').eq('order_id', id).maybeSingle();
+    const p = priv || {};
+    const canEdit = ['production', 'admin'].includes(me.role);
+    const savePriv = (row, msg) => act(async () => {
+      const { error } = await sb.from('order_private').upsert({ order_id: id, ...p, ...row });
+      if (error) throw new Error(error.message);
+    }, msg);
+    const gk = el('dl', { className: 'kv' });
+    for (const [k, label] of [['gstin', 'GST number'], ['gst_name', 'Name on GST']]) {
+      if (canEdit) {
+        const input = el('input', { type: 'text', value: p[k] || '', maxLength: 200 });
+        input.setAttribute('aria-label', label);
+        input.onchange = () => savePriv({ [k]: input.value }, label + ' saved');
+        gk.append(el('dt', { textContent: label + ' (optional)' }), el('dd', null, input));
+      } else if (p[k]) gk.append(el('dt', { textContent: label }), el('dd', { textContent: p[k] }));
+    }
+    if (canEdit) {
+      const doc = el('input', { type: 'file', accept: 'image/*,.pdf' });
+      doc.setAttribute('aria-label', 'GST certificate or document');
+      doc.onchange = () => doc.files[0] && act(async () => {
+        const path = await uploadFile(id, 'document', doc.files[0]);
+        const { error } = await sb.from('order_private').upsert({ order_id: id, ...p, document: path });
+        if (error) throw new Error(error.message);
+      }, 'Document uploaded');
+      gk.append(el('dt', { textContent: 'GST certificate or document (optional)' }), el('dd', null, doc, p.document ? await linkTo(p.document, 'Open current') : null));
+    } else if (p.document) gk.append(el('dt', { textContent: 'GST certificate or document' }), el('dd', null, await linkTo(p.document, 'Open file')));
+    drawer.append(el('h3', { textContent: 'GST and documents' }), gk.children.length ? gk : el('p', { className: 'muted', textContent: 'Not added yet.' }));
+  }
 
   const panel = isSpecialist(me.team) ? tasksOnlyPanel
     : { lead: leadPanel, requirements: requirementsPanel, deployment: deploymentPanel, trial: trialPanel, trial_ended: trialEndedPanel, print: printPanel, dispatch: dispatchPanel }[o.step];

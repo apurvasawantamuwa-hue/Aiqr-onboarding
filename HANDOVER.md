@@ -63,6 +63,11 @@ Everything up to commit `79c12ff` is applied, deployed and live:
   - `docs/ops-backend-trial-and-teams.md`: new "Task deliverables" section.
 - **Live check on a demo order (signed in as admin):** wrong number, empty date and empty Meta reason were refused with their sentences; a good number, take-back and Meta rejected worked. Two bugs found and fixed: task rows were squeezed by the old checkbox style (now their own `.task` style in `ops/ops.css`), and a hand-in on an existing task wrote its history line twice (migration `0019_deliverable_history_once.sql`). The demo order Patil Opticals was put back; its test history lines remain.
 
+- **Built phase 2, owner details and due dates** (applied and live on 19 Dec 2026):
+  - `supabase/migrations/0020_owner_details_and_due_dates.sql`: GST number, name on GST and a document file kept in `order_private`, readable only by the Onboarding team, Meta and admin (document files hidden the same way); `due_at` and `late_at` on every order (Basic and trials 1 working day; Startup and Enterprise due after 3, late after 4; Monday to Saturday, Indian time); `board_cards.due_at` and `late`.
+  - `supabase/tests/owner_details.test.sql`: passed on the live database, rolled back.
+  - `ops/detail.js`: new owner fields (email, WhatsApp, Instagram, Facebook, other links) and a "GST and documents" section. `ops/board.js` and `ops/lib.js`: "Due 22 Dec" and a red "Late" tag on cards; the Overdue filter also shows late orders. Page tests 13/13.
+
 ## 5. Decisions the owner made (do not ask again)
 
 - No company CRM. Amuwa makes its own invoices and sends them on WhatsApp.
@@ -78,7 +83,7 @@ Everything up to commit `79c12ff` is applied, deployed and live:
 
 - Rule for the future: when pages need a new database function, apply the migration first, then push to `gh-pages`.
 - Final whole-change review of phase 1 not done yet (planned after applying).
-- Phase 2 (owner details form with GST kept apart, catalogue and menu uploads, due-by dates with overdue flags), phase 3 (WebTara on the order), phase 4 (invoices: waiting on the template, number series and the accountant's answer on partner names and "Amuwa Infotech" vs "Amuwa Corporation").
+- Next: phase 3 (WebTara on the order), phase 4 (invoices: waiting on the template, number series and the accountant's answer on partner names and "Amuwa Infotech" vs "Amuwa Corporation").
 - WhatsApp sender (messages only queue for now), Razorpay and partner payouts, branding (sir), cache-busting version strings on `ops/` scripts.
 - 13 "(Demo)" orders with phones 9000000000 to 9000000012 are still in the live database. Remove when the owner says: `delete from aiqr.orders where phone like '90000000%';`
 - Not re-run on the latest version: the full ₹199 stand suite and the workflow suite. The signed-in screens were never checked visually (needs a staff login).

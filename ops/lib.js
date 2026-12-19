@@ -9,7 +9,8 @@ export const orderTotal = (pkg, addons = [], prices = PRICE) =>
   (prices[pkg] || 0) + addons.reduce((sum, a) => sum + (a === 'webtara' && pkg === 'enterprise' ? 0 : ADDON_PRICE[a] || 0), 0);
 const FIXED_LABELS = {
   name: 'Owner name', business_name: 'Business name', location: 'Location (Google Maps link)', logo: 'Logo', delivery_address: 'Delivery address',
-  social_links: 'Social media links', youtube: 'YouTube link', google_reviews: 'Google reviews link', website: 'Website',
+  social_links: 'Social media links', youtube: 'YouTube link', google_reviews: 'Google Business Profile or review link',
+  email: 'Email', whatsapp: 'WhatsApp number', instagram: 'Instagram link', facebook: 'Facebook link', other_links: 'Other links', website: 'Website',
   catalogue: 'Catalogue', menu: 'Menu card', banner: 'Banner image',
   pincode: 'Pincode', qr: 'QR file', stand_photo: 'Stand photo', tracking_no: 'Courier and tracking number',
   store_created: 'Store page created', content_added: 'Logo, links and catalogue added', rewards_set: 'Rewards set',
@@ -47,15 +48,22 @@ export function waitedLabel(hours) {
   return Math.floor(h / 24) + ' d ' + (h % 24) + ' h';
 }
 
+const READY_STEPS = ['trial', 'trial_ended', 'print', 'dispatch', 'live', 'closed', 'cancelled'];
+// "Due 22 Dec" while the order is not ready yet (Indian dates).
+export function dueLabel({ due_at, step }) {
+  if (!due_at || READY_STEPS.includes(step)) return '';
+  return 'Due ' + new Date(due_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
+}
+
 export function sortCards(cards) {
-  return cards.slice().sort((a, b) => (b.overdue - a.overdue) || (new Date(a.step_entered_at) - new Date(b.step_entered_at)));
+  return cards.slice().sort((a, b) => (!!(b.overdue || b.late) - !!(a.overdue || a.late)) || (new Date(a.step_entered_at) - new Date(b.step_entered_at)));
 }
 
 // Board filters. chip: all | mine | unclaimed | overdue; pkg: a package or 'trial'; team: a specialist team.
 export function filterCards(cards, { term = '', chip = 'all', pkg = '', team = null, me = null, standOnly = false } = {}) {
   const t = term.trim().toLowerCase();
   return cards.filter((c) => (!t || c.shop.toLowerCase().includes(t) || c.order_no.toLowerCase().includes(t))
-    && (chip !== 'mine' || c.claimed_by === me) && (chip !== 'unclaimed' || !c.claimed_by) && (chip !== 'overdue' || c.overdue)
+    && (chip !== 'mine' || c.claimed_by === me) && (chip !== 'unclaimed' || !c.claimed_by) && (chip !== 'overdue' || c.overdue || c.late)
     && (!pkg || (pkg === 'trial' ? c.is_trial : !c.is_trial && c.package === pkg))
     && (!team || (c.open_teams || []).includes(team)) && (!standOnly || !c.is_trial || c.stand_due));
 }

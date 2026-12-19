@@ -80,3 +80,11 @@ Each team task now asks for what was handed in. `deploy_defs.kind` is one of `li
 - Meta verification is two tasks: `wa_meta_submitted` (date) and `wa_meta_verified` (choice). `rejected` with a reason saves as not done, so the order waits at Deployment; `approved` needs the verified business name.
 - Handing in `store_created` saves the link as the order's store link.
 - Every hand-in, rejection and take-back is written to `order_history` with who did it.
+
+## Owner details, GST and due dates (migration 0020)
+
+- **More owner details** in `order_setup.data` (all optional): `email`, `whatsapp`, `instagram`, `facebook`, `other_links`. `google_reviews` is now labelled "Google Business Profile or review link". The six required keys are unchanged.
+- **GST and documents** live in `order_private (order_id, gstin, gst_name, document, updated_at)`. Read: Onboarding team (`production`), admin, and the Meta team. Write: Onboarding team and admin. The GST number is cleaned (spaces removed, upper case); a wrong one is refused with "Check the GST number (15 characters)".
+- **Document files**: `order_files.kind = 'document'`, stored as `<order id>/document-<time>.<ext>`. Other teams cannot list them or open the file.
+- **Due dates**: `orders.due_at` and `orders.late_at`, set when the order is confirmed (and again when a trial is paid for). Basic and trials: 1 working day. Startup and Enterprise: due after 3 working days, late after 4. Working days are Monday to Saturday, Indian time.
+- **Boards**: `board_cards.due_at` and `board_cards.late` (true while the order is past `late_at` and has not left Deployment; never for cancelled orders).
